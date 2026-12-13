@@ -234,14 +234,104 @@ def cmd_thumbs(path, spec):
     print(f"總覽圖：{out}　← 用 view_file 開來看（由左到右、由上到下：{order}）。縮圖只能用來「找位置」：題目、公式、數字一律要再用 pdf-page 開那一頁的清楚版本來讀，不要從縮圖抄。")
 
 
+OFFICE_EXTS = (".pptx", ".docx", ".xlsx")
+
+
+def _xml_text(xml, para_tag, text_tag):
+    """從 Office XML 取文字：每個段落一行。用正規表示式就夠（不需要 python-pptx 之類的套件）。"""
+    import html
+    out = []
+    for para in re.findall(rf"<{para_tag}[\s>].*?</{para_tag}>", xml, re.S):
+        t = "".join(re.findall(rf"<{text_tag}(?:\s[^>]*)?>([^<]*)</{text_tag}>", para))
+        if t.strip():
+            out.append(html.unescape(t))
+    return out
+
+
+def _num(name):
+    m = re.search(r"(\d+)\.xml$", name)
+    return int(m.group(1)) if m else 0
+
+
+def cmd_office(path, images="0"):
+    """讀 PowerPoint／Word／Excel 的文字（唯讀）。images=1 時把簡報或文件裡的圖片取出到 output 的 .lumina 資料夾，給 view_file 看。"""
+    import zipfile
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext not in OFFICE_EXTS:
+        fail("只支援 .pptx、.docx、.xlsx（舊的 .ppt、.doc、.xls 請使用者另存成新格式）")
+    try:
+        z = zipfile.ZipFile(p)
+    except (OSError, zipfile.BadZipFile) as e:
+        fail(f"打不開這個檔案（可能有密碼或已損毀）：{e}")
+    names = z.namelist()
+    read = lambda n: z.read(n).decode("utf-8", "replace")
+    lines = []
+    if ext == ".pptx":
+        slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=_num)
+        notes = {_num(n): n for n in names if re.match(r"ppt/notesSlides/notesSlide\d+\.xml$", n)}
+        for n in slides:
+            i = _num(n)
+            lines.append(f"## 第 {i} 張投影片")
+            lines += _xml_text(read(n), "a:p", "a:t") or ["（沒有文字，可能只有圖片）"]
+            if i in notes:
+                memo = [t for t in _xml_text(read(notes[i]), "a:p", "a:t") if not t.strip().isdigit()]
+                if memo:
+                    lines.append("（備忘稿）" + " / ".join(memo))
+        media_prefix = "ppt/media/"
+    elif ext == ".docx":
+        lines += _xml_text(read("word/document.xml"), "w:p", "w:t")
+        media_prefix = "word/media/"
+    else:
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            shared = ["".join(re.findall(r"<t(?:\s[^>]*)?>([^<]*)</t>", si))
+                      for si in re.findall(r"<si>.*?</si>", read("xl/sharedStrings.xml"), re.S)]
+        for n in sorted((n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)), key=_num):
+            lines.append(f"## 工作表 {_num(n)}")
+            for row in re.findall(r"<row[^>]*>(.*?)</row>", read(n), re.S)[:500]:
+                cells = []
+                for attrs, body in re.findall(r"<c([^>]*)>(.*?)</c>", row, re.S):
+                    v = re.search(r"<v>([^<]*)</v>", body) or re.search(r"<t[^>]*>([^<]*)</t>", body)
+                    v = v.group(1) if v else ""
+                    if 't="s"' in attrs and v.isdigit() and int(v) < len(shared):
+                        v = shared[int(v)]
+                    cells.append(v)
+                if any(c.strip() for c in cells):
+                    lines.append(" | ".join(cells))
+        media_prefix = "xl/media/"
+    media = [n for n in names if n.startswith(media_prefix) and not n.endswith("/")]
+    text = "\n".join(lines)
+    if len(text) > 60000:
+        text = text[:60000] + f"\n…（後面還有 {len(text) - 60000} 字，檔案太長只顯示前面）"
+    print(f"# {p.name}\n{text}")
+    if media:
+        if str(images) == "1":
+            stem = re.sub(r"[^\w\-]+", "_", p.stem)[:40]
+            d = PAGES_DIR / f"{stem}_media"
+            d.mkdir(parents=True, exist_ok=True)
+            saved = []
+            for n in media[:40]:
+                out = d / Path(n).name
+                out.write_bytes(z.read(n))
+                saved.append(str(out))
+            print("\n# 圖片（用 view_file 打開來看）\n" + "\n".join(saved))
+        else:
+            print(f"\n（檔案裡有 {len(media)} 張圖片；圖表、公式、模擬結果在圖片裡時，用 images=1 取出來再用 view_file 看）")
+
+
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8")
-    usage = "用法：lumina pdf-info 檔案 | pdf-find 檔案 關鍵字 | pdf-text 檔案 頁碼 | pdf-page 檔案 頁碼 | pdf-thumbs 檔案 頁碼範圍"
+    usage = ("用法：lumina pdf-info 檔案 | pdf-find 檔案 關鍵字 | pdf-text 檔案 頁碼 | pdf-page 檔案 頁碼 | pdf-thumbs 檔案 頁碼範圍"
+             " | office 檔案（.pptx/.docx/.xlsx） [1=取出圖片]")
     if len(argv) < 2:
-        fail(usage)
+        print(usage)                           # lumina、lumina --help：印出用法（模型不確定怎麼用時會先問）
+        return
     cmd, args = argv[0], argv[1:]
     table = {"pdf-info": (cmd_info, 1), "pdf-find": (cmd_find, 2), "pdf-text": (cmd_text, 2), "pdf-page": (cmd_page, 2),
-             "pdf-thumbs": (cmd_thumbs, 2)}
+             "pdf-thumbs": (cmd_thumbs, 2), "office": (cmd_office, 1)}
+    if cmd == "office" and len(args) == 2:
+        return cmd_office(*args)
     if cmd not in table or len(args) != table[cmd][1]:
         fail(usage)
     table[cmd][0](*args)

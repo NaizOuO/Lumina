@@ -458,19 +458,22 @@ def log_perm(entry):
 
 
 LUMINA_ARG = r"""(?:"[^"`$]*"|[^\s"'`$;&|<>(){}]+)"""
-LUMINA_RE = re.compile(r"^\s*lumina(?:\.cmd)?\s+(pdf-info|pdf-find|pdf-text|pdf-page|pdf-thumbs)\s+(" + LUMINA_ARG + r")"
+LUMINA_RE = re.compile(r"^\s*lumina(?:\.cmd)?\s+(pdf-info|pdf-find|pdf-text|pdf-page|pdf-thumbs|office)\s+(" + LUMINA_ARG + r")"
                        r"(?:\s+(" + LUMINA_ARG + r"))?\s*$", re.I)
 
 
 def lumina_ok(command, cwd, roots):
     """內建工具的指令：格式完全符合、檔案是允許資料夾裡的 PDF、工作資料夾裡沒有冒充的 lumina 才算。"""
+    if re.match(r"^\s*lumina(?:\.cmd)?(\s+(--help|-h|help|/\?))?\s*$", command or "", re.I):   # 只印用法
+        return not any((Path(cwd or WORK) / f"lumina{ext}").exists() for ext in ("", ".bat", ".cmd", ".exe", ".ps1", ".com"))
     m = LUMINA_RE.match(command or "")
     if not m:
         return False
     f = Path(m.group(2).strip('"'))
     if not f.is_absolute():
         f = Path(cwd or WORK) / f
-    if f.suffix.lower() != ".pdf" or not command_guard._inside(f, [Path(r).resolve() for r in roots]):
+    exts = (".pptx", ".docx", ".xlsx") if m.group(1).lower() == "office" else (".pdf",)
+    if f.suffix.lower() not in exts or not command_guard._inside(f, [Path(r).resolve() for r in roots]):
         return False
     return not any((Path(cwd or WORK) / f"lumina{ext}").exists() for ext in ("", ".bat", ".cmd", ".exe", ".ps1", ".com"))
 
@@ -584,7 +587,8 @@ def _decide_tool(payload):
     # 所以在這裡先拒絕並說明原因（模型收到原因會改用其他方法繼續）
     if run and tool != "run_command":
         # agy 會先讀自己存的 MCP 工具說明（~/.gemini/antigravity-cli/mcp/…）才呼叫工具，這個要放行
-        allowed = ([Path(run["cwd"]), UPLOADS, OUTPUT, AGY_BRAIN.parent / "mcp"]
+        # agy 工具輸出太長時會存成 brain/<對話>/.system_generated/steps/N/output.txt 再叫模型去讀：只放行這段對話自己的
+        allowed = ([Path(run["cwd"]), UPLOADS, OUTPUT, AGY_BRAIN.parent / "mcp"] + ([AGY_BRAIN / cid] if cid else [])
                    + ([Path(run["work_dir"])] if work else []))
         outside = [f for f in command_guard._path_args(args)
                    if Path(f).is_absolute() and not command_guard._inside(f, [a.resolve() for a in allowed])]
@@ -636,9 +640,9 @@ def _decide_tool(payload):
                             "改用其他方法完成，或直接回答使用者。", why)
     if tool not in ("run_command", "call_mcp_tool"):
         return {"decision": "allow"}
-    if not work:
-        return done("deny", "這是對話模式，不能執行終端機指令（內建的 lumina 工具除外）。請改用 view_file、lumina 讀取資料後直接回答；"
-                            "如果真的需要執行程式，請告訴使用者：切到左上角的「Code」區、加入工作資料夾後就可以。", "對話模式")
+    # 對話模式也可以執行指令，但和 Code 區一樣先問使用者（參考 Claude Code 的預設模式、Codex 的 on-request：
+    # 唯讀的可以「永遠允許」，其他每次確認）。差別是對話模式沒有工作資料夾：指令只能在附件、輸出和這段對話的暫存資料夾裡跑，
+    # 改檔案的工具也只能寫 output。以前是一律拒絕，模型讀不了 pptx、解不了轉址，只能放棄或繞路。
     if not run:
         return done("deny", "背景工作不能執行指令。", "背景工作")
     if load_settings().get("auto_approve"):      # 使用者在設定開了自動模式：不再詢問，全部直接執行（有風險的也是）
@@ -695,6 +699,10 @@ def mcp_assess(args, run, work, cid):
     if server != "lumina":                   # 使用者自己加的其他 MCP 工具：每次詢問
         return {"a": risk("strict", [f"使用其他 MCP 工具（{server}）"]),
                 "command": f"MCP 工具 {server} / {name}：{json.dumps(a, ensure_ascii=False)[:300]}"}
+    if name == "office_text":                # 讀 Office 檔：唯讀，檔案範圍由工具伺服器自己檢查
+        log_perm({"tool": "lumina." + name, "command": str(a.get("file") or ""), "cid": cid, "level": "builtin",
+                  "decision": "auto_approve", "note": "內建工具"})
+        return {"decision": "auto_approve"}
     if name.startswith("pdf_"):              # 讀 PDF：唯讀、檔案範圍由工具伺服器自己檢查
         if not components.installed("pdfium"):
             if run:
@@ -1131,7 +1139,11 @@ WORK_HINT = ("\n\n[Lumina Code] 這個工作階段的工作資料夾是 {dir}。
 RESEARCH_HINT = ("\n\n[查資料] 遇到下面這些情況，先用 search_web 上網查（需要時用 read_url_content 讀原始網頁或官方文件），"
                  "不要憑印象回答：可能已經過時的資訊（版本、價格、新聞、規定）、你不確定的事實、"
                  "外部網站或服務實際的樣子、函式庫或 API 的實際行為（特別是出錯時會怎樣）。"
-                 "查到的內容在回答最後列出來源網址。一般知識、使用者自己提供的資料就不用查。")
+                 "查到的內容在回答最後列出來源網址。一般知識、使用者自己提供的資料就不用查。"
+                 "search_web 結果裡的 vertexaisearch.cloud.google.com/grounding-api-redirect/… 是 Google 的轉址連結："
+                 "要看內容或確認真正的網址，直接把它交給 read_url_content（會跟著轉址讀到原始網頁），不要寫程式解析轉址；"
+                 "列來源時寫原始網站的網址和名稱，不要列這種轉址連結。"
+                 "同一個問題查了 3～4 次還找不到時，就用已經查到的內容回答，並說明哪些部分沒查到、建議使用者去哪裡確認。")
 FIELD_CHECK = ("\n【實地查證】先列出程式依賴的外部東西（網站、API、檔案系統、函式庫的關鍵操作），每一項都實際去看或試一次，"
                "不要憑印象：網站就讀真實的頁面原始碼（read_url_content），看清楚結構和特殊項目（置頂／置底、廣告、已刪除、分頁）"
                "並存一份當測試範例；API 和函式庫就查官方文件，特別是「失敗時會怎樣」（檔案被占用、沒權限、逾時、限流）"
@@ -1172,10 +1184,11 @@ PLAN_HINT = ("\n\n[規劃模式] 使用者開了「先規劃」：這一輪只�
 PLAN_GO = ("照 SPEC.md 開始實作。先把「驗收標準」寫成驗收測試並用 acceptance_set 登記，再寫程式；"
            "做完用 design_review（phase=review）對照 SPEC.md 審查，缺的補齊。")
 PLAN_EDIT_TOOLS = ("write_to_file", "replace_file_content", "multi_replace_file_content")
-TOOLS_HINT = ("\n\n[內建工具] 這個介面提供 lumina 工具（pdf_info、pdf_find、pdf_text、pdf_page、pdf_thumbs；Code 區另有 run_capture、"
-              "venv_create、venv_install、todo_write、acceptance_set、design_review、asset_import、mutation_check），用法寫在各工具的說明裡。讀 PDF 一律用它們，不要用 view_file 讀整本、也不要自己寫程式讀；"
+TOOLS_HINT = ("\n\n[內建工具] 這個介面提供 lumina 工具（pdf_info、pdf_find、pdf_text、pdf_page、pdf_thumbs、office_text；Code 區另有 run_capture、"
+              "venv_create、venv_install、todo_write、acceptance_set、design_review、asset_import、mutation_check），用法寫在各工具的說明裡。"
+              "讀 PDF 一律用 pdf_ 系列，讀 PowerPoint／Word／Excel 用 office_text，不要用 view_file 讀整本、也不要自己寫程式解析；"
               "先看對話前文和附件裡有沒有需要的內容，有就不要重查。看不到這些工具時，可以改用終端機指令 "
-              "lumina pdf-info \"檔案\"（pdf-find、pdf-text、pdf-page、pdf-thumbs 同理）。")
+              "lumina pdf-info \"檔案\"（pdf-find、pdf-text、pdf-page、pdf-thumbs 同理；Office 檔用 lumina office \"檔案\"）。")
 
 # ---------- 桌面捷徑 ----------
 SHORTCUT_NAME = "Lumina.lnk"
@@ -1532,8 +1545,22 @@ def last_models():
         return []
 
 
-FALLBACK_MODEL = "gemini-3.8-flash-high"
-RETIRED_MODELS = ("gemini-3.1-pro",)     # 已確定下架：連清單都還沒抓到時也直接換掉
+# 背景小工作（取標題、整理記憶、壓縮、預測下一句）用便宜快速的模型。不寫死模型 ID：
+# 2026/12 Gemini 3.8 Flash 下架時，寫死的 ID 讓這些功能全部失效。改成每次從 agy 的清單挑：
+# Flash 系列優先；沒有 Flash 時用 Hydrogen（Orchestrator 把執行交給它，是目前的快速層）；再不行就任一個 Gemini。
+FAST_HINTS = ("flash", "hydrogen")
+
+
+def fast_model(level="high", ids=None):
+    ids = ids if ids is not None else (available_ids() or [m["id"] for m in last_models()])
+    gem = [i for i in ids if i.startswith("gemini") and "orchestrator" not in i]
+    for hint in FAST_HINTS:
+        c = [i for i in gem if hint in i]
+        if c:
+            c.sort(key=lambda i: (i.endswith("-" + level), _model_version(i)), reverse=True)
+            return c[0]
+    c = [i for i in gem if i.endswith("-" + level)] or gem
+    return c[0] if c else None
 
 
 def _model_version(mid):
@@ -1546,14 +1573,15 @@ def replacement_model(mid, ids):
     if not mid or mid in ids:
         return mid
     if not ids:
-        return FALLBACK_MODEL if mid.startswith(RETIRED_MODELS) else mid
+        return mid
     level = (re.search(r"-(low|medium|xhigh|high|max)$", mid) or [None, "high"])[1]
     order = {"claude-opus": ["claude-opus", "claude-sonnet"],
              "claude-sonnet": ["claude-sonnet", "claude-opus"]}
     for prefix in next((v for k, v in order.items() if mid.startswith(k)), []) + ["gemini"]:
-        same = [i for i in ids if i.startswith(prefix)]
-        if prefix == "gemini":           # Gemini：優先 Flash、同樣的思考強度
-            same.sort(key=lambda i: ("flash" in i, i.endswith("-" + level), _model_version(i)), reverse=True)
+        same = [i for i in ids if i.startswith(prefix) and "orchestrator" not in i]
+        if prefix == "gemini":           # Gemini：優先快速層（Flash／Hydrogen）、同樣的思考強度
+            same.sort(key=lambda i: (any(h in i for h in FAST_HINTS), i.endswith("-" + level), _model_version(i)),
+                      reverse=True)
         else:                            # Claude：最新版、有 thinking 的優先
             same.sort(key=lambda i: (_model_version(i), "thinking" in i), reverse=True)
         if same:
@@ -1867,7 +1895,6 @@ def sync_transcripts():
 
 
 # ---------- 專案記憶（像 claude.ai Projects：同一個專案的對話共享長期重點） ----------
-MEMORY_MODEL = "gemini-3.8-flash-low"      # 整理記憶用便宜快速的模型
 MEMORY_LOCKS = {}
 MEMORY_PROMPT = """你是專案「{name}」的記憶整理員。這份記憶會放在這個專案每個新對話的開頭，所以要短、要準、要長期有用。
 做法參考 claude.ai 的專案記憶：記「綜合後的重點」，不記過程；單次對話的細節不放這裡（過去的對話全文另外存著，AI 需要時會自己搜尋）。
@@ -1899,13 +1926,7 @@ MEMORY_PROMPT = """你是專案「{name}」的記憶整理員。這份記憶會�
 
 
 def memory_model():
-    try:
-        ids = [m["id"] for m in list_models()]
-    except Exception:
-        return MEMORY_MODEL
-    if MEMORY_MODEL in ids:
-        return MEMORY_MODEL
-    return next((i for i in ids if "flash" in i and i.endswith("-low")), None)
+    return fast_model("low")
 
 
 MEMORY_MAX = 1500          # 記憶的硬上限（字數）；每個新對話都會帶上它，太長會一直多花 token
@@ -1926,7 +1947,7 @@ def run_agy_text(prompt, name, model=None, retried=False):
         prompt = f"請用 view_file 完整讀取這個檔案，並嚴格依照檔案裡的指示輸出：\n- {f}"
     cmd = [agy_exe(), "-p", prompt, "--output-format", "json"]
     # 內容很長（存成檔案讓模型讀）時，Flash Low 常常讀完不回傳任何內容（重建記憶、壓縮對話都遇過），改用 Flash High
-    model = model or (FALLBACK_MODEL if len(prompt) < 400 and "view_file" in prompt else memory_model())
+    model = model or (fast_model("high") if len(prompt) < 400 and "view_file" in prompt else memory_model())
     if model:
         cmd += ["--model", model]
     try:
@@ -1947,8 +1968,8 @@ def run_agy_text(prompt, name, model=None, retried=False):
                                    ensure_ascii=False) + "\n")
         except OSError:
             pass
-        if model != FALLBACK_MODEL and not retried:   # 偶爾會讀完檔案卻沒有輸出：換 Flash High 再試一次
-            return run_agy_text(original, name, FALLBACK_MODEL, retried=True)
+        if model != fast_model("high") and not retried:   # 偶爾會讀完檔案卻沒有輸出：換 Flash High 再試一次
+            return run_agy_text(original, name, fast_model("high"), retried=True)
         raise RuntimeError("模型沒有回傳內容")
     return text
 
@@ -2154,7 +2175,7 @@ def compact_block(messages):
     summary = ""
     if head:
         try:
-            summary = run_agy_text(COMPACT_PROMPT.format(transcript=fmt(head, 4000)[-120000:]), "compact", FALLBACK_MODEL).strip()
+            summary = run_agy_text(COMPACT_PROMPT.format(transcript=fmt(head, 4000)[-120000:]), "compact", fast_model("high")).strip()
         except Exception:
             summary = ""
         if not summary:                     # 摘要失敗：退回原本的做法（附上原文）
@@ -2367,7 +2388,8 @@ class Handler(BaseHTTPRequestHandler):
             if not agy_installed():
                 return self.send_json({"models": [], "error": AGY_MISSING})
             if q.get("cached", ["0"])[0] == "1" and last_models():   # 開頁面先用上次的清單，不用等 agy
-                return self.send_json({"models": last_models(), "replace": "", "error": None})
+                return self.send_json({"models": last_models(), "replace": "", "error": None,
+                                       "default": fast_model("high", [m["id"] for m in last_models()])})
             stale = None
             try:
                 models = list_models(refresh=q.get("refresh", ["0"])[0] == "1")
@@ -2378,7 +2400,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "error": "暫時連不上 Google 取得模型清單，先用上次的清單（回答時如果失敗會自動重試）。"})
             try:
                 want = q.get("want", [""])[0]         # 介面上次選的模型；若已下架，告訴介面該換成哪個
-                return self.send_json({"models": models,
+                return self.send_json({"models": models, "default": fast_model("high", [m["id"] for m in models]),
                                        "replace": replacement_model(want, [m["id"] for m in models]) if want else "",
                                        "error": None if models else
                                        "agy 沒有回傳模型清單，可能還沒登入。請在終端機執行一次 `agy` 完成登入後再重新整理。"})
@@ -2866,7 +2888,7 @@ class Handler(BaseHTTPRequestHandler):
         model, cid = d.get("model"), (None if d.get("redteam_for") else d.get("conversation_id"))
         # 舊分頁還選著已下架的模型：直接改用替代模型，不浪費時間重試；沒選模型就用預設，不要交給 agy 自己挑
         asked, model = model, (model if str(model or "").startswith(LOCAL_PREFIX)        # 本地模型不在 Google 的清單裡
-                               else replacement_model(model, available_ids()) or FALLBACK_MODEL)
+                               else replacement_model(model, available_ids()) or fast_model("high"))
         ws = load_ws(d.get("code"))          # Lumina Code 的工作區（和專案互斥）
         plan = bool(d.get("plan")) and bool(ws)      # 規劃模式：這一輪只寫 SPEC.md，不寫程式
         # 找碴：開一段新對話，只拿到使用者的需求和 SPEC.md（不帶寫程式時的思路），專門寫測試把程式弄壞
@@ -2885,7 +2907,8 @@ class Handler(BaseHTTPRequestHandler):
         compacting = False
         if cid and not fork:                # 上一輪發現對話太長：這次先壓縮前文，開新的 agy 對話接手
             cur = load_hist(cid)
-            if cur and cur.get("compact") and cur.get("messages"):
+            # 以前（v2.4.6 以前）agy 對話也會被標記壓縮；現在只有本地模型才壓縮，agy 交給它自己的自動壓縮
+            if cur and cur.get("compact") and cur.get("messages") and str(model or "").startswith(LOCAL_PREFIX):
                 old, prior, cid, compacting = cur, cur["messages"], None, True
                 ws = load_ws(cur.get("code")) or ws
                 pr = None if ws else (load_project(cur.get("project")) or pr)
@@ -3072,7 +3095,10 @@ class Handler(BaseHTTPRequestHandler):
                 u = r.get("usage") or {}
                 if new_cid and isinstance(u.get("total_tokens"), int):
                     u["turn_tokens"] = turn_tokens(new_cid, u["total_tokens"])
-                    compact_next = u["turn_tokens"] > COMPACT_AT
+                    # 只有本地模型才由 Lumina 壓縮。agy 自己有自動壓縮（照模型的 context window，保留圖片和讀過的檔案）；
+                    # 而且 turn_tokens 是這一輪「所有模型呼叫」的總和，不是對話長度：查 30 次資料就超過 10 萬，
+                    # 以前會讓每一輪都被壓縮、開新的 agy 對話，模型每次都得重讀全部附件（一輪 7～11 分鐘）。
+                    compact_next = str(model or "").startswith(LOCAL_PREFIX) and u["turn_tokens"] > COMPACT_AT
                 turn_tok = u.get("turn_tokens") or u.get("total_tokens") or turn_tok
                 reply = r.get("response") or reply
                 denied = [a.get("display_name") or a.get("action") for a in r.get("denied_actions") or []]

@@ -538,7 +538,7 @@ body.resizing{cursor:col-resize;user-select:none}
   <textarea id="pmem" hidden></textarea>
   <div id="pmemPreview" class="mempv" title="點一下展開查看／編輯"></div>
   <div class="memrow">
-    <label><input type="checkbox" id="pmemAuto"> 每次對話後自動更新記憶（用 Gemini Flash，額度很少）</label>
+    <label><input type="checkbox" id="pmemAuto"> 每次對話後自動更新記憶（用快速的小模型，額度很少）</label>
     <span><span id="pmemCount"></span> <span id="pmemInfo"></span> <button id="pmemRebuild" title="讀這個專案的所有對話，重新整理一份記憶">從所有對話重建</button></span>
   </div>
   <div id="ptrans"></div>
@@ -620,13 +620,14 @@ body.resizing{cursor:col-resize;user-select:none}
       <div class="srow"><b>回答完成時在分頁標題提醒</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="notify_title"><i></i></label></div>
       <p class="note">只在你切到其他視窗或分頁時提醒（例如等 Pro 長推導時去看講義）。</p>
       <div class="srow"><b>預測我的下一句（Tab 採用）</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="suggest_reply"><i></i></label></div>
-      <p class="note">回答完會在空白的輸入框顯示灰色的建議，按 Tab 就填進去；直接打字就會忽略。用 Gemini Flash 預測，額度很少。</p>
+      <p class="note">回答完會在空白的輸入框顯示灰色的建議，按 Tab 就填進去；直接打字就會忽略。用快速的小模型預測，額度很少。</p>
       <div class="srow"><b>顯示訊息時間與對話建立時間</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="show_times"><i></i></label></div>
       <div class="srow"><b>點公式複製 LaTeX 原始碼</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="latex_copy"><i></i></label></div>
       <p class="note">點一下回答裡的公式，就會複製它的 LaTeX（例如 <code>$\langle x|\psi\rangle$</code>），可以直接貼到 Overleaf 或 Word。</p>
       <div class="srow"><b>執行指令與 Lumina Code</b></div>
-      <p class="note">一般對話和專案預設是「💬 對話模式」：AI 只能讀檔、用內建工具讀 PDF、把檔案寫到 output，不能執行指令。
-        要讓 AI 改程式、執行指令，請切到左上角的「要讓 AI 改程式、執行指令，請在專案設定切換成「🛠 工作模式」並綁定資料夾：lt;/&gt; Code」並加入工作資料夾：執行指令前會跳出授權卡，每輪都有檢查點可以復原。
+      <p class="note">一般對話和專案是「💬 對話模式」：AI 可以讀檔、用內建工具讀 PDF 和 Office 檔、把檔案寫到 output；
+        需要執行指令（例如用 Python 算數據）時會跳出授權卡讓你決定，指令只能在附件、output 和這段對話的暫存資料夾裡跑。
+        要讓 AI 改你自己資料夾裡的程式，請切到左上角的「&lt;/&gt; Code」並加入工作資料夾，每輪都有檢查點可以復原。
         刪除資料夾、改系統設定、碰密碼與金鑰等操作一律擋下。<b>注意：允許 python、powershell 等於讓 AI 在你的電腦上做任何事</b>，請看過內容再允許。</p>
       <div id="permBox"></div>
       <div class="srow"><b>產生 PDF 後讓模型檢查成品</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="pdf_verify"><i></i></label></div>
@@ -895,7 +896,7 @@ function startStatus(a){
   // 轉圈只建立一次，每秒只更新文字，動畫才不會每秒重來
   a.status.innerHTML = `<span class="spin"></span><span class="stxt"></span>`;
   const txt = a.status.querySelector(".stxt");
-  const who = modelLabel(currentModel()) || "Gemini 3.8 Flash · high（預設）";
+  const who = modelLabel(currentModel()) || "預設模型";
   const paint = () => { txt.textContent = `${who}｜${phase}… ${Math.floor((Date.now() - t0) / 1000)} 秒`; };
   a.status.hidden = false; paint();
   const timer = setInterval(paint, 1000);
@@ -1618,7 +1619,7 @@ $("#send").onclick = send;
 })();
 
 /* ---------- models / settings ---------- */
-// agy 的模型 ID 已經內含思考強度（例如 gemini-3.8-flash-high、gemini-4-hydrogen-xhigh），不能再另外加 --effort。
+// agy 的模型 ID 已經內含思考強度（例如 gemini-4-hydrogen-xhigh），不能再另外加 --effort。
 // 清單是向使用者自己的 agy 抓的：沒更新 agy 的人只會看到舊版有的模型，不會選到用不了的。
 // 這裡把清單拆成「模型家族 + 該家族實際有的強度」，所以選不出無效組合。
 const EFFORT_NAMES = {low:"低 (low)", medium:"中 (medium)", high:"高 (high)", xhigh:"很高 (xhigh)", max:"最高 (max)"};
@@ -1657,7 +1658,7 @@ function setModel(id){
 async function loadModels(refresh = true, cached = false){
   const sel = $("#family");
   try {
-    const saved = store.get("model", "gemini-3.8-flash-high");
+    const saved = store.get("model", "");     // 沒選過：用伺服器挑的預設（不寫死模型 ID，Google 下架模型時才不會壞）
     const j = await (await fetch(`/api/models?refresh=${refresh ? 1 : 0}&cached=${cached ? 1 : 0}&want=${encodeURIComponent(saved)}`)).json();
     if (!j.models.length && families.length) return;          // 背景重抓失敗：保留目前的清單，不要清掉
     $("#banner").hidden = !j.error; $("#banner").textContent = j.error ? "⚠ " + j.error : "";
@@ -1670,10 +1671,12 @@ async function loadModels(refresh = true, cached = false){
     }
     if (!families.length){ sel.innerHTML = `<option value="">（取不到模型清單，用預設）</option>`; return; }
     if (!setModel(saved)){
-      // 上次選的模型已經下架（例如 11/2 Claude 4.6 退役）：改用伺服器建議的同系列替代模型
-      if (!setModel(j.replace) && !setModel("gemini-3.8-flash-high")) setModel(families[0].variants[0].id);
-      store.set("model", currentModel());
-      toast(`你上次用的「${saved}」已被 Google 下架，已自動改用 ${modelLabel(currentModel())}`);
+      // 上次選的模型已經下架（例如 12 月 Gemini 3.8 Flash 退役）：改用伺服器建議的同系列替代模型
+      if (!setModel(j.replace) && !setModel(j.default)) setModel(families[0].variants[0].id);
+      if (saved && !j.stale){
+        store.set("model", currentModel());
+        toast(`你上次用的「${saved}」已被 Google 下架，已自動改用 ${modelLabel(currentModel())}`);
+      }
     }
     if ($("#homeModel")) $("#homeModel").textContent = modelLabel(currentModel());
   } catch { sel.innerHTML = `<option value="">（伺服器未回應）</option>`; }

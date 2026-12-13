@@ -32,7 +32,7 @@ API = "http://127.0.0.1:8765"
 HDR = {"Content-Type": "application/json", "Origin": API}
 JOBS = ROOT / "data" / "claude_jobs"
 LINKS = ROOT / "data" / "workspace" / "uploads" / "claude"
-DEFAULT_MODEL = "gemini-3.8-flash-high"
+DEFAULT_MODEL = None      # 不寫死：交給 Lumina 挑目前可用的快速模型（Google 會下架舊模型）
 GUIDE = ("\n\n---\n[交辦說明] 這件工作是 Claude 交給你的，結果會交回給 Claude 整理後給使用者。"
          "附件請用 view_file 直接讀（影片、音訊、圖片、PDF 都可以直接看）。"
          "回答要具體、有根據：提到影片內容時寫出時間點（mm:ss），引用說話內容時盡量用原話；"
@@ -49,7 +49,7 @@ TOOLS = [
          "prompt": {"type": "string", "description": "要 Lumina 做什麼"},
          "files": {"type": "array", "items": {"type": "string"}, "description": "本機檔案的完整路徑（影片、音訊、圖片、PDF、文字檔）"},
          "conversation_id": {"type": "string", "description": "接著之前的對話追問時填（lumina_result 會給）"},
-         "model": {"type": "string", "description": "模型 ID，預設 gemini-3.8-flash-high；可用的模型見 lumina_models"},
+         "model": {"type": "string", "description": "模型 ID（可省略，Lumina 會用目前的快速模型）；可用的模型見 lumina_models"},
          "project": {"type": "string", "description":
              "在 Lumina 的某個專案裡問（專案名稱或 id，見 lumina_projects）。Lumina 會帶上那個專案的指示、記憶和上傳的檔案，"
              "對話也會存進那個專案。不能和 work_dir 同時用。"},
@@ -170,7 +170,7 @@ def stage(path):
 
 
 def wait_decision(job, e):
-    """Code 模式的授權詢問：記進工作檔，等 Claude 用 lumina_approve 回答（最多等到 Lumina 那邊的期限）。"""
+    """授權詢問：記進工作檔，等 Claude 用 lumina_approve 回答（最多等到 Lumina 那邊的期限）。"""
     job.update(status="waiting", pending={"command": e.get("command"), "cwd": e.get("cwd"), "level": e.get("level"),
                                           "warnings": e.get("warnings"), "can_conv": e.get("can_conv")})
     save(job)
@@ -215,11 +215,7 @@ def run_job(job):
             if su.get("step_type") == "agent_response" and su.get("text_delta"):
                 reply += su["text_delta"]
             if ev == "permission":
-                if job.get("ws"):         # Code 模式：交給 Claude 問使用者
-                    wait_decision(job, e)
-                else:                     # 一般模式沒有要執行的東西：一律拒絕，模型會改用其他方法
-                    post("/api/permission/answer", {"id": e["id"], "nonce": e["nonce"], "choice": "deny",
-                                                    "reason": "這是 Claude 交辦的唯讀工作，不能使用需要授權的操作"}).read()
+                wait_decision(job, e)     # 要執行指令（Code 模式，或一般模式用 Python 算東西）：交給 Claude 問使用者
             if ev in ("pdf", "images") and e.get("reply"):
                 reply = e["reply"]
             if ev == "result":
@@ -469,7 +465,7 @@ def main():
                                 "用法：lumina_ask（prompt 寫具體要什麼、files 給完整路徑）→ lumina_result 拿結果（沒好就再呼叫）；"
                                 "追問同一份內容時帶 conversation_id，不用重看。拿到結果後由你整理、判斷、回答使用者。"
                                 "Lumina 一個檔案最多讀 100 MB：影片太大時給 work_dir（Code 模式），讓它用 ffmpeg 切段或抽影格後再看；"
-                                "Code 模式需要授權時 lumina_result 會回報，先問使用者再用 lumina_approve 回答。"
+                                "Lumina 要執行指令時（Code 模式，或一般模式想用 Python 計算）lumina_result 會回報，先問使用者再用 lumina_approve 回答。"
                                 "使用者在 Lumina 有分專案（例如課程、研究主題）：lumina_projects 看有哪些、"
                                 "lumina_conversations／lumina_read 查過去在 Lumina 討論過什麼，lumina_ask 帶 project 就會用那個專案的資料和記憶。"
                                 "完整說明在 Lumina 資料夾的 README.md「給 AI 協作：Claude（桌面版對話）」一節。"}})

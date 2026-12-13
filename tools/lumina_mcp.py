@@ -58,6 +58,13 @@ TOOLS = [
         "把最多 12 頁縮小排成一張總覽圖，用來在掃描檔裡快速找到目標在哪幾頁（不要一頁一頁翻）。"
         "縮圖只能用來找位置，題目、公式、數字一律再用 pdf_page 看清楚的版本。",
      "inputSchema": {"type": "object", "properties": {"file": PDF_FILE, "pages": PAGES}, "required": ["file", "pages"]}},
+    {"name": "office_text", "description":
+        "讀 PowerPoint（.pptx）、Word（.docx）、Excel（.xlsx）的文字：簡報逐張列出（含備忘稿），試算表逐列列出。"
+        "簡報的圖表、模擬圖、公式常是圖片：images 設 true 會把圖片取出來，再用 view_file 看。讀 Office 檔一律用這個，不要自己寫程式解壓縮。",
+     "inputSchema": {"type": "object", "properties": {
+         "file": {"type": "string", "description": "檔案的完整路徑（附件或專案資料夾裡的檔案）"},
+         "images": {"type": "boolean", "description": "要不要把檔案裡的圖片取出來看（預設 false）"}},
+         "required": ["file"]}},
     {"name": "run_capture", "description":
         "（只有 Lumina Code 的工作資料夾能用）在一個新的視窗執行工作資料夾裡的程式，等幾秒後截下那個視窗的畫面，然後自動關閉程式。"
         "用來確認畫面真的對：文字有沒有亂碼、版面、繪圖結果。會一直跑的程式（時鐘、遊戲、伺服器）或需要鍵盤輸入的程式，"
@@ -1071,6 +1078,9 @@ def with_todo_reminder(name, text):
 def call(name, a):
     if name.startswith("pdf_"):
         return t_pdf(name, a)
+    if name == "office_text":
+        f = need_file(a.get("file", ""), ROOTS + ([WORK] if WORK else []), list(lumina.OFFICE_EXTS))
+        return call_lumina(lumina.cmd_office, str(f), "1" if a.get("images") else "0")
     return {"run_capture": t_run_capture, "venv_create": t_venv_create, "venv_install": t_venv_install,
             "todo_write": t_todo_write, "acceptance_set": t_acceptance_set, "design_review": t_design_review,
             "asset_import": t_asset_import,
