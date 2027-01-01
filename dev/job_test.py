@@ -23,6 +23,7 @@ import claude_bridge_mcp as bridge   # noqa: E402
 import jobs                          # noqa: E402
 import recipes                       # noqa: E402
 import server                        # noqa: E402
+bridge.API = "http://127.0.0.1:1"            # 測試不能連到正在用的 Lumina
 
 if "--child" in sys.argv:            # 給「伺服器結束時子程序也要結束」用：開一個會睡很久的子程序，再等著被關掉
     c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -62,6 +63,7 @@ server.agy_installed = lambda: True          # 測試不需要真的裝 Antigrav
 server.check_work_dir = lambda p: '' if T in Path(p).resolve().parents and Path(p).is_dir() else _check_dir(p)       # 暫存區平常不能當工作資料夾，測試例外；不要建在使用者資料夾
 server.PROJECTS = recipes.PROJECTS = T / "projects"
 server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR = T / "code", T / "history", T / "uploads", T / "setting"
+server.ASSIST = server.assistants.Assistants(server.SETTING_DIR, ROOT)      # 不要寫進正式的助手清單
 recipes.SHARED, recipes.ASKS = T / "shared", T / "asks.json"
 server.USAGE_CACHE = T / "usage.json"
 for d in (server.PROJECTS, server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR):

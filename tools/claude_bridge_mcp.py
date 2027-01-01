@@ -13,6 +13,7 @@
 """
 
 import json
+import re
 import shutil
 import os
 import sys
@@ -33,10 +34,23 @@ HDR = {"Content-Type": "application/json", "Origin": API}
 CLIENT = {"name": ""}     # 連進來的是哪個 AI 助手（initialize 時會說）
 
 
+def hdr():
+    """每個要求都帶著。沒有代號（以前接好的）才報名字，讓 Lumina 的設定頁知道已經接上了。"""
+    name = re.sub(r"[^A-Za-z0-9_. -]", "", CLIENT["name"])[:60]
+    return {**HDR, **({"X-Lumina-Client": name} if name and "--as" not in sys.argv else {})}
+
+
+def hello():
+    try:
+        urllib.request.urlopen(urllib.request.Request(API + "/api/version", headers=hdr()), timeout=3).close()
+    except (urllib.error.URLError, OSError, ValueError):
+        pass                                          # Lumina 沒開：之後用到時再報
+
+
 def caller():
     """派工的是誰：寫進工作紀錄，Lumina 網頁和給模型的交辦說明都會用到。"""
     n = CLIENT["name"].lower()
-    return ("Claude Code" if "claude-code" in n else "Claude" if "claude" in n else "Codex" if "codex" in n else
+    return ("Claude Code" if "claude-code" in n else "Claude" if "claude" in n or "local-agent-mode" in n else "Codex" if "codex" in n else
             CLIENT["name"][:30] or "另一個 AI 助手")
 
 
@@ -132,11 +146,11 @@ class ToolError(Exception):
 
 
 def post(path, data, timeout=30):
-    return urllib.request.urlopen(urllib.request.Request(API + path, json.dumps(data).encode("utf-8"), HDR), timeout=timeout)
+    return urllib.request.urlopen(urllib.request.Request(API + path, json.dumps(data).encode("utf-8"), hdr()), timeout=timeout)
 
 
 def get(path, timeout=30):
-    return json.loads(urllib.request.urlopen(urllib.request.Request(API + path, headers=HDR), timeout=timeout).read())
+    return json.loads(urllib.request.urlopen(urllib.request.Request(API + path, headers=hdr()), timeout=timeout).read())
 
 
 def alive():
@@ -154,7 +168,7 @@ def token():
 def send_job(action, data, timeout=60):
     """對工作做一件事（create、answer、cancel）。不成功就把 Lumina 說的原因交給派工的助手。"""
     need_alive()
-    req = urllib.request.Request(f"{API}/api/jobs/{action}", json.dumps(data).encode("utf-8"), {**HDR, "X-Lumina-Token": token()})
+    req = urllib.request.Request(f"{API}/api/jobs/{action}", json.dumps(data).encode("utf-8"), {**hdr(), "X-Lumina-Token": token()})
     try:
         r = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
     except urllib.error.HTTPError as e:
@@ -404,6 +418,7 @@ def main():
         mid, method = msg.get("id"), msg.get("method")
         if method == "initialize":
             CLIENT["name"] = str(((msg.get("params") or {}).get("clientInfo") or {}).get("name") or "")
+            threading.Thread(target=hello, daemon=True).start()
             send({"jsonrpc": "2.0", "id": mid, "result": {
                 "protocolVersion": (msg.get("params") or {}).get("protocolVersion", "2025-06-18"),
                 "capabilities": {"tools": {}}, "serverInfo": {"name": "lumina", "version": "1.0"},

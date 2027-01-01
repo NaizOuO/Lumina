@@ -2936,6 +2936,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._is_self(self.headers.get("Host") or ""):
             self.send_json({"error": "forbidden host"}, 403)
             return False
+        if self.headers.get("X-Lumina-Client"):       # 以前接好的助手報上名字：設定頁才知道已經接上了
+            ASSIST.saw(self.headers["X-Lumina-Client"])
         return True
 
     def local_only(self):

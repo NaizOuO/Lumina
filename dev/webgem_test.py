@@ -37,6 +37,7 @@ server.DATA = T
 server.PROJECTS = recipes.PROJECTS = T / "projects"
 server.WORK, server.OUTPUT = T / "workspace", T / "output"
 server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR = T / "code", T / "history", T / "workspace/uploads", T / "setting"
+server.ASSIST = server.assistants.Assistants(server.SETTING_DIR, ROOT)      # 不要寫進正式的助手清單
 server.SETTINGS = T / "setting/settings.json"
 recipes.SHARED, recipes.ASKS = T / "shared", T / "asks.json"
 for d in (server.PROJECTS, server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR, server.OUTPUT):

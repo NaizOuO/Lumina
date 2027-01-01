@@ -125,6 +125,24 @@ check("助手看得到原則", "審稿用副帳" in server.accounts_text())
 server.USAGE_CACHE.write_text(json.dumps({"groups": [{"name": "Gemini", "buckets": [{"window": "weekly", "remaining_fraction": 0.1, "reset_time": iso(now + 9e4)}]}]}), encoding="utf-8")
 check("快用完時派工會提醒", "只剩 10%" in call("/api/jobs/create", {"prompt": "x"}, "old")["quota"])
 check("網頁版不提醒主帳", server.quota_note("web:neon-high"), "")
+who = lambda k: next(x for x in call("/api/assistants")["items"] if x["id"] == k)
+check("沒接過的不顯示", (who("claude-desktop")["added"], who("claude-desktop")["seen"]), (False, None))
+import importlib.util   # noqa: E402
+spec = importlib.util.spec_from_file_location("bridge", ROOT / "tools/claude_bridge_mcp.py")
+bridge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bridge)
+bridge.API, argv = URL, sys.argv[:]
+bridge.CLIENT["name"] = "local-agent-mode-lumina"
+bridge.hello()
+check("以前接好的連進來：看得出已經接上", (who("claude-desktop")["seen"] is not None, who("claude-desktop")["added"], who("claude-code")["seen"]), (True, False, None))
+bridge.CLIENT["name"] = "claude-code"
+sys.argv = ["x", "--as", "claude-code"]
+check("用新設定的不算以前接好的", "X-Lumina-Client" in bridge.hdr(), False)
+sys.argv = argv
+bridge.CLIENT["name"] = "怪名字\r\nX-Evil: 1"
+check("名字不能夾帶別的標頭", bridge.hdr()["X-Lumina-Client"], "X-Evil 1")
+check("重開後還記得", assistants.Assistants(T / "setting", ROOT).seen().keys(), {"claude-desktop": 1}.keys())
+check("光報名字不能派工", call("/api/jobs/create", {"prompt": "x"})["ok"], False)
 call("/api/assistants", {"act": "remove", "id": "codex"})
 check("移除後不能派", "移除" in call("/api/jobs/create", {"prompt": "x"}, tok)["message"])
 

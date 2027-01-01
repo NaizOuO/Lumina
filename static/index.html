@@ -2796,7 +2796,7 @@ async function installComponent(id, onProgress){
   if (result.ok === undefined && !res.ok) result = await res.json();
   return result;
 }
-const fmtMB = n => (n / 1048576).toFixed(1) + " MB";
+const fmtMB = n => n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(1) + " GB";
 /* ---------- 整理：建議清理的對話（自己勾）、回收區、殘留檔案 ---------- */
 async function trashConv(it){
   const r = await post("/api/tidy/move", {ids:[it.id]});
@@ -2808,7 +2808,7 @@ async function paintTidy(){
   const r = await (await fetch("/api/tidy")).json(), box = $("#tBody"), el = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild; };
   const day = t => { const d = new Date((t || 0) * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
   box.innerHTML = "";
-  box.append(el(`<h4>建議清理的對話</h4>`), el(``));
+  box.append(el(`<h4>建議清理的對話</h4>`));
   const checks = [], groups = {};
   const kind = s => s.reason.replace(/[，,]?\s*(同樣的做了\s*)?\d+\s*(次|天沒動|天前就交回結果了)/, "");
   for (const s of r.suggest) (groups[kind(s)] ||= []).push(s);
@@ -2835,9 +2835,17 @@ async function paintTidy(){
     loadHistory(); paintTidy();
   };
   if (r.trash.length){
+    const size = fmtMB(r.trash.reduce((n, t) => n + t.size, 0));
     box.append(el(`<h4>回收區（${r.trash.length}）</h4>`), el(`<p class="note">到期會永久刪除，包含附件。</p>`));
+    const empty = el(`<div class="tacts"><button id="tEmpty">清空回收區（${size}）</button></div>`); box.append(empty);
+    empty.querySelector("button").onclick = async e => {
+      if (!confirm(T(`永久刪除回收區的 ${r.trash.length} 段對話和附件（${size}）？刪了就拿不回來。`))) return;
+      e.target.disabled = true; e.target.textContent = "清理中…";
+      const x = await post("/api/tidy/purge", {ids:r.trash.map(t => t.id)});
+      toast(x.count < r.trash.length ? `刪掉 ${x.count || 0} 段，其他的檔案正在使用中，等一下再試` : `已清掉 ${size}`); paintTidy();
+    };
     for (const t of r.trash){
-      const row = el(`<div class="trow"><span class="tt"></span><span class="meta">還有 ${t.left} 天</span><button class="k">復原</button><button class="k">永久刪除</button></div>`);
+      const row = el(`<div class="trow"><span class="tt"></span><span class="meta">${t.size > 1048576 ? fmtMB(t.size) + " · " : ""}還有 ${t.left} 天</span><button class="k">復原</button><button class="k">永久刪除</button></div>`);
       row.querySelector(".tt").textContent = t.title; const [back, del] = row.querySelectorAll("button");
       back.onclick = async () => { await post("/api/tidy/restore", {ids:[t.id]}); toast("已復原"); loadHistory(); paintTidy(); };
       del.onclick = async () => { if (!confirm(`永久刪除「${t.title}」？刪了就拿不回來。`)) return; await post("/api/tidy/purge", {ids:[t.id]}); paintTidy(); };
@@ -3383,16 +3391,18 @@ async function paintAssistants(items){
   for (const x of items){
     const row = el("div", "srow"), b = (t, fn) => { const k = el("button", "", t); k.onclick = fn; row.append(k); };
     row.append(el("b", "", x.name), el("span", "sp"));
-    if (x.added){
-      row.append(el("span", "note", x.used ? `上次使用 ${fmtTime(x.used)}` : "還沒有連上過"));
+    const old = x.seen && !x.used;            // 以前就接好的，用的是共用的通行碼：能用，但不能單獨設定
+    if (x.added || old) row.append(el("span", "note", x.used || x.seen ? `上次使用 ${fmtTime(Math.max(x.used || 0, x.seen || 0))}` : "還沒有連上過"));
+    if (x.added && !old){
       const l = el("label", "ck"), c = el("input"); c.type = "checkbox"; c.checked = x.read_only; c.onchange = () => act(x.id, "read_only", c.checked);
       l.append(c, document.createTextNode(T("不能改檔"))); row.append(l);
     }
-    b(x.added ? "看設定" : "接上", async () => {
+    b(x.added || old ? "看設定" : "接上", async () => {
       const r = await act(x.id, "add"); if (!r.ok) return;
-      $("#asSetup").hidden = false; $("#asName").textContent = x.name; $("#asText").textContent = r.text; $("#asHow").textContent = r.how;
+      $("#asSetup").hidden = false; $("#asName").textContent = x.name; $("#asText").textContent = r.text;
+      $("#asHow").textContent = old ? `${T("現在接的照常能用。要單獨設成不能改檔，才需要換成這一份。先拿掉舊的：")}${T(r.undo)}` : r.how;
     });
-    if (x.added) b("移除", async () => { const r = await act(x.id, "remove"); if (r.ok){ $("#asSetup").hidden = false; $("#asName").textContent = `${T(x.name)}：${T("已移除，那邊的設定要自己拿掉")}`; $("#asText").textContent = r.undo; $("#asHow").textContent = ""; } });
+    if (x.added && !old) b("移除", async () => { const r = await act(x.id, "remove"); if (r.ok){ $("#asSetup").hidden = false; $("#asName").textContent = `${T(x.name)}：${T("已移除，那邊的設定要自己拿掉")}`; $("#asText").textContent = r.undo; $("#asHow").textContent = ""; } });
     box.append(row);
   }
 }

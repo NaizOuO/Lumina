@@ -120,6 +120,13 @@ t.weekly(False)
 check("到期的刪掉，沒到期的留著", [r["id"] for r in t.in_trash()], [y])
 check("用 agy 官方指令刪，而且只刪那一段", CALLS, [["agy", "conversations", "clean", "--yes", x]])
 check("暫存資料夾一起刪", ((A / "brain" / x).exists(), (A / "brain" / y).exists()), (False, True))
+big = D / "trash" / y / "files" / "大.bin"
+big.parent.mkdir(exist_ok=True)
+big.write_bytes(b"0" * 5000)
+check("看得到佔多少", t.in_trash()[0]["size"] > 5000)
+with open(big, "rb"):                                 # 檔案正被占用（只有 Windows 會擋）
+    n = t.purge(ids=[y])
+    check("刪不乾淨的留在清單裡，不會變成看不到的殘留", (n, [r["id"] for r in t.in_trash()]), (0, [y]) if sys.platform == "win32" else (1, []))
 check("指定的可以馬上永久刪除", (t.purge(ids=[y]), t.in_trash()), (1, []))
 
 # 殘留

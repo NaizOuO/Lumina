@@ -167,6 +167,7 @@ class Tidy:
             try:
                 m = json.loads(f.read_text(encoding="utf-8"))
                 out.append({"id": m["id"], "title": m.get("title") or "（未命名）", "t": m["t"],
+                            "size": sum(p.stat().st_size for p in f.parent.rglob("*") if p.is_file()),
                             "left": max(0, round(KEEP_DAYS - (time.time() - m["t"]) / 86400))})
             except (OSError, ValueError, KeyError):
                 continue
@@ -198,7 +199,12 @@ class Tidy:
         with self.lock:
             for r in self.in_trash():
                 if (ids is not None and r["id"] in ids) or (ids is None and time.time() - r["t"] > days * 86400):
-                    shutil.rmtree(self.trash / r["id"], ignore_errors=True)
+                    box = self.trash / r["id"]
+                    meta = (box / "meta.json").read_bytes()
+                    shutil.rmtree(box, ignore_errors=True)
+                    if box.exists():                       # 有檔案正被占用，沒刪乾淨：留在清單裡，下次再刪
+                        (box / "meta.json").write_bytes(meta)
+                        continue
                     gone.append(r["id"])
         self._agy_delete([i for i in gone if i in self.ours()])
         return len(gone)

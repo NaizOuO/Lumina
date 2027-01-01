@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 import recipes                       # noqa: E402
 import claude_bridge_mcp as bridge   # noqa: E402
+bridge.API = "http://127.0.0.1:1"            # 測試不能連到正在用的 Lumina
 
 fails, count = [], 0
 
