@@ -2,6 +2,7 @@
 """Gemini 網頁版後端：輸出格式跟 agy、local_backend.py 一樣（init、step_update、result），所以畫面、專案、派工都不用另做一套。
 
 網頁版自己碰不到電腦。它需要東西時在回覆裡寫一個 JSON 區塊列出要求，由這裡檢查權限、執行，再把所有結果合成一則送回去。
+附件的數量和長度都有上限，超過時要分批、切段或說明，不能用切片丟掉。
 讀檔、改檔的判斷走 Lumina 原本的 hook 網址，跟 agy 用同一套規則；這裡沒有執行指令的工具。
 """
 import argparse
@@ -26,7 +27,7 @@ INLINE = 3_000                    # 結果比這長就改用附件
 MAX_BAD = 2
 MAX_FILES = 10                    # Gemini 網頁一則最多幾個附件
 MAX_BATCH = 3                     # 附件太多時最多分幾則送
-PART = 200_000                    # 一個文字檔最多幾個位元組：實測 43 萬的檔案後面三分之一沒讀到、也不會說；切成兩個 21 萬的就全讀到
+PART = 200_000                    # 一個文字檔最多幾個位元組：實測 43 萬的檔案最後一成多沒讀到、也不會說；切成兩個 21 萬的就全讀到
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MEDIA = IMAGES | {".pdf", ".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm"}
 OFFICE = {".docx", ".pptx", ".xlsx"}

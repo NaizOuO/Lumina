@@ -25,7 +25,7 @@ async function waitFor(fn, ms, what) {
 
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (!msg) return;
-  if (msg.kind === "lumina-state") { reply({ hidden: document.hidden, busy }); return; }
+  if (msg.kind === "lumina-state") { reply({ hidden: document.hidden, busy, ours: ours() }); return; }
   if (msg.kind === "lumina-stop") { if (busy && msg.id === now) halt = true; reply({ ok: true }); return; }
   if (msg.kind === "lumina-who") { who().then(reply, (e) => reply({ error: err(e) })); return true; }
   if (msg.kind === "lumina-goto") {
@@ -245,6 +245,11 @@ async function attach(files, id) {
 // ---------- 刪掉 Lumina 開的對話 ----------
 const chatId = (u) => (String(u || "").match(/\/app\/([0-9a-f]{8,})/) || ["", ""])[1];
 const MARK = /這一則的代碼：[0-9a-f]{6}/;           // Lumina 送的每一則最後都有
+// 這個分頁是不是 Lumina 用的：每一則都是 Lumina 送的，而且輸入框裡沒有使用者自己打的字
+function ours() {
+  const ed = $(SEL.editor), draft = ed ? ed.textContent.trim() : "";
+  return $$(SEL.query).every((q) => MARK.test(q.textContent)) && (!draft || MARK.test(draft));
+}
 async function removeChat(job) {
   const id = chatId(job.url), here = () => chatId(location.pathname) === id;
   if (!id) throw new Error("沒有對話編號");
@@ -320,6 +325,7 @@ async function send(job, st) {
   const old = $$(SEL.response), nQ = $$(SEL.query).length, lastOld = old[old.length - 1] || null, href = location.href;
   const filled = editor.textContent.length, chips = $$(SEL.preview).length;
   st.stage = "after";
+  log(job.id, "按傳送");
   btn.click();
   // Gemini 只留最近十則在畫面上，不能只數則數：看最後一則是不是換了
   const newest = () => { const r = $$(SEL.response); const x = r[r.length - 1]; return x && x !== lastOld ? x : null; };

@@ -23,10 +23,10 @@ const tabOf = t => [...wins.values()].flatMap(w => w.tabs).find(x => x.id === t)
 globalThis.chrome = {
   alarms: {create(){}, onAlarm: ev()}, runtime: {onStartup: ev(), onInstalled: ev(), onMessage: {addListener: f => { heard = f; }}, reload(){}},
   storage: {session: {get: async k => k === null ? {...sess} : {[k]: sess[k]}, set: async o => Object.assign(sess, o), remove: async k => { delete sess[k]; }}},
-  windows: {getAll: async () => [...wins.values()], get: async i => { if (!wins.has(i)) throw Error("no"); return wins.get(i); }, create: async o => mk(o.url, o.state), remove: async i => { wins.delete(i); }},
-  tabs: {get: async i => tabOf(i), update: async (i, o) => { tabOf(i).url = o.url; upd.forEach(f => f(i, {status: "complete"})); }, onUpdated: {addListener: f => upd.add(f), removeListener: f => upd.delete(f)},
+  windows: {onFocusChanged: ev(), update: async (i, o) => Object.assign(wins.get(i), o), getAll: async () => [...wins.values()], get: async i => { if (!wins.has(i)) throw Error("no"); return wins.get(i); }, create: async o => mk(o.url, o.state), remove: async i => { wins.delete(i); }},
+  tabs: {get: async i => tabOf(i), update: async (i, o) => { tabOf(i).url = o.url; upd.forEach(f => f(i, {status: "complete"})); }, onRemoved: ev(), onUpdated: {addListener: f => upd.add(f), removeListener: f => upd.delete(f)},
     sendMessage: async (i, m) => { const t = tabOf(i); if (!t) throw Error("gone");
-      if (m.kind === "lumina-state") return {hidden: false, busy: t.busy}; if (m.kind === "lumina-goto"){ t.url = m.url; return {ok: true}; }
+      if (t.dead) throw Error("Receiving end does not exist"); if (m.kind === "lumina-state") return {hidden: !!t.hidden, busy: t.busy, ours: t.ours !== false}; if (m.kind === "lumina-goto"){ t.url = m.url; return {ok: true}; }
       if (m.kind === "lumina-job"){ if (t.busy) return {accepted: false}; t.busy = true; seen = m.job; sent.push([m.job.id, t.windowId]); return {accepted: true}; }
       if (m.kind === "lumina-stop"){ sent.push(["stop:" + m.id, t.windowId]); return {ok: true}; } return {}; }}};
 const real = setTimeout; globalThis.setTimeout = (f, ms) => real(f, Math.min(ms, 5) + (ms >= 40000 ? 50 : 0));
@@ -58,11 +58,53 @@ __BG__
   heard({kind: "lumina-result", id: "f1", result: {}});
   R.freed = ask1(0) === undefined;
   R.keys = Object.keys(sess).sort();
+  // 使用者打開來看的視窗
+  const at = () => wins.get(sess.luminaWindow), free = () => { for (const w of wins.values()) w.tabs[0].busy = false; }, go = n => handle({id: n, action: "send", url: U(1)});
+  free(); active.clear(); let n0 = wins.size; const main = at().id;
+  at().state = "normal"; at().focused = true; await go("v1");
+  R.viewed = [at().id === main, wins.size - n0];                    // 開著看：用同一個，不另外開
+  free(); at().state = "minimized"; at().focused = false; at().tabs[0].hidden = true; await go("v2");
+  R.again2 = [at().id !== main, wins.has(main), wins.size - n0];    // 看完縮小：換一個，舊的關掉，總數不變
+  free(); const mineNow = at().id; at().state = "normal"; at().tabs[0].ours = false; await go("v3");
+  R.typed = [at().id !== mineNow, wins.has(mineNow), wins.size - n0];      // 使用者在裡面打字：留給使用者
+  free(); at().tabs[0].dead = true; at().state = "normal"; const d = at(); setTimeout(() => { d.tabs[0].dead = false; }, 1); await go("v4");
+  R.stale = [at().id === d.id, d.tabs[0].url];                      // 擴充功能更新過：重新載入同一個
+  free(); at().tabs[0].url = "https://news.example.com/"; const news = at().id; await go("v5");
+  R.foreign = [at().id !== news, wins.has(news)];                   // 使用者在這個視窗看別的網站：不動
+  // 進行中被關掉、重新整理
+  const last1 = () => { const r = out.filter(x => x[0] === "result").at(-1)[1]; return [r.id, r.result.stage, r.result.error.includes("關掉")]; };
+  const tid = () => at().tabs[0].id, say = (id, text) => heard({kind: "lumina-log", id, text}, null, () => {});
+  await lost(tid(), "視窗被關掉了"); R.lost1 = last1();
+  free(); await go("v6"); say("v6", "按傳送"); await lost(tid(), "視窗被關掉了"); R.lost2 = last1();
+  free(); await go("v7"); await check(); await check(); R.fine = active.size;      // 還在忙：不動
+  free(); await check(); R.once = active.size; await check(); R.gone = [active.size, last1()[0], last1()[1]];
+  free(); await go("v8"); heard({kind: "lumina-result", id: "v8", result: {ok: true, error: ""}}, null, () => {}); const cnt = out.length; lost(tid(), "x"); R.after = out.length - cnt;
+  for (const w of [...wins.values()]) if (w.id === mineNow || w.id === news) wins.delete(w.id);
+  Object.assign(wins.get(sess.luminaWindow), {state: "minimized"}); w.m1 = sess.luminaWindow;
+  // 沒人用的舊視窗
+  const clock = Date.now; let add = 0; Date.now = () => clock() + add;
+  const gem = (state, o = {}) => { const w = mk(U(1) + "/c5", state); Object.assign(w.tabs[0], o); return w.id; };
+  await handle({id: "sh", action: "show", lane: "s2"});
+  R.show = wins.get(w.b).state === "normal" && wins.get(w.b).focused === true;
+  wins.get(w.b).focused = false;
+  const small = gem("minimized"), open = gem("normal"), mine = gem("minimized", {ours: false}), busy = gem("minimized", {busy: true}), two = gem("minimized"), dead = gem("minimized", {dead: true}), deadOpen = gem("normal", {dead: true});
+  wins.get(two).tabs.push({id: ++id, url: "https://example.com", active: false});
+  const other = mk("https://accounts.google.com/x", "minimized").id, front = gem("normal"); wins.get(front).focused = true;
+  const has = (...x) => x.map(i => wins.has(i));
+  await sweep(); R.sweep0 = has(small, open);                       // 剛看到，還不收
+  add = 6 * 60000; await sweep(); R.sweep6 = has(small, open); R.dead = has(dead);      // 縮小的先收
+  add = 31 * 60000; await sweep(); R.sweep31 = has(open, mine, busy, two, other, front, w.b, w.m1, deadOpen);
+  wins.get(front).focused = false; await touched(front); await touched(-1);
+  add = 50 * 60000; await sweep(); R.sweep50 = has(front);          // 離開後重新算
+  add = 62 * 60000; await sweep(); R.sweep62 = has(front);
+  for (const k of [...wins.keys()]) wins.delete(k);
+  const last = gem("minimized"); await sweep(); add = 99 * 60000; await sweep(); R.last = has(last);      // 最後一個視窗不關，不然 Chrome 會結束
   console.log(JSON.stringify(R)); process.exit(0);
 })();
 """
 p = subprocess.run(["node", "-"], input=js.replace("__BG__", bg).encode("utf-8"), capture_output=True, timeout=60)
-want = {"adopt": True, "apart": 3, "minimized": True, "stop": True, "reuse": True, "closed": [False, True, True], "again": True, "files": ['[{"name":"a"},{"name":"b"}]', ["AA", True], ["BB", True]], "freed": True,
+want = {"adopt": True, "apart": 3, "minimized": True, "stop": True, "reuse": True, "closed": [False, True, True], "again": True, "files": ['[{"name":"a"},{"name":"b"}]', ["AA", True], ["BB", True]], "freed": True, "viewed": [True, 0], "again2": [True, False, 0], "typed": [True, True, 1], "stale": [True, "https://gemini.google.com/u/1/app"], "foreign": [True, True], "lost1": ["v5", "before", True],
+        "lost2": ["v6", "after", True], "fine": 1, "once": 1, "gone": [0, "v7", "before"], "after": 0, "show": True, "sweep0": [True, True], "sweep6": [False, True], "dead": [False], "sweep31": [False, True, True, True, True, True, True, True, True], "sweep50": [True], "sweep62": [False], "last": [True],
         "keys": ["luminaWindow", "luminaWindow:s1", "luminaWindow:s2"]}
 try:
     got = json.loads(p.stdout.decode("utf-8"))

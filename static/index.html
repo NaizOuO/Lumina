@@ -3424,11 +3424,6 @@ document.querySelectorAll("#sbody section").forEach(s => {
   b.onclick = () => showPrefs(s.dataset.title);
   $("#snav").appendChild(b);
 });
-$("#sbody").addEventListener("scroll", () => {
-  const top = $("#sbody").scrollTop + $("#sbody").offsetTop + 30, secs = [...document.querySelectorAll("#sbody section")];
-  let cur = 0; secs.forEach((s, i) => { if (s.offsetTop <= top) cur = i; });
-  [...$("#snav").children].forEach((b, i) => b.classList.toggle("on", i === cur));
-});
 document.querySelectorAll("#bgMode button").forEach(b => b.onclick = () => { prefs.bg_mode = b.dataset.v; applyBackground(prefs); paintPrefs(); savePrefs(); });
 for (const [id, key] of [["bgAlpha","bg_alpha"],["bgBlur","bg_blur"],["bgX","bg_x"],["bgY","bg_y"],["bgScale","bg_scale"]])
   $("#" + id).addEventListener("input", e => { prefs[key] = +e.target.value; applyBackground(prefs); paintPrefs(); savePrefs(); });

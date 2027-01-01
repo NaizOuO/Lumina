@@ -80,6 +80,20 @@ Windows 設定 → 應用程式 → 已安裝的應用程式 → Lumina →「�
 
 Gemini 網頁的顯示語言請用中文或英文。日文有支援，但還沒有用真的日文帳號試過；其他語言認不出按鈕和用量。
 
+### Lumina 的 Chrome 視窗
+
+用副帳時，工作列會多一個縮小的 Chrome 視窗，Lumina 在裡面操作 Gemini 網頁。它和你平常用的 Chrome 分開。
+
+| 你想做的 | 怎麼做 |
+|---|---|
+| 看它做到哪裡 | 直接點開來看，看完縮小就好。Lumina 會繼續用同一個視窗 |
+| 自己也想問 Gemini | 在你平常的 Chrome 問。在這個視窗打字的話，Lumina 會把它留給你，自己另開一個 |
+| 關掉 | 沒有工作時可以關，下次要用會自己打開。工作到一半關掉，那一則會中斷 |
+| Google 要求同意 | 第一次傳圖片、第一次傳影片各會問一次。視窗會自己跳出來，按「同意」後回 Lumina 按「↻ 重新回答」 |
+| 出現好幾個 | 多的放著不用，會自己關掉：縮小的約 5 分鐘，開著的約 30 分鐘。對話不會被刪 |
+
+### 多帳號同時進行
+
 「多帳號同時進行」會讓每個副帳同時工作。**Google 不允許用多個帳號繞過額度限制，有人整個帳號因此被停用，主帳也可能受影響。** 要不要開由你決定。
 
 「額度不夠時」可以用自己的話寫怎麼分配，例如「主帳每週快用完時，審稿改用副帳，不用問我」。接上的 AI 助手會照著判斷，沒寫到的才問你。
@@ -141,6 +155,8 @@ Python is not required; Lumina offers to download its own copy. The app is not c
 
 **Update:** click the orange version number. **Uninstall:** Windows Settings → Apps → Lumina, or run `Uninstall.cmd`. Your chats and files are kept unless you tick the box. **Language:** Settings → General. For Gemini web, set the Gemini site itself to English or Chinese; Japanese is supported but untested, and other languages are not recognized.
 
+**The extra Chrome window:** Lumina works in its own minimized Chrome window. You can open it to watch and minimize it again; just don't type in it or close it while a job is running. When Google asks for your consent, it comes to the front: click "Agree", then "↻ Regenerate" in Lumina.
+
 ## 日本語
 
 Lumina は Windows 10/11 で動く、Gemini 用のローカル Web 画面です。Antigravity、Gemini ウェブ版、ローカルモデルの使用枠をそのまま使います。
@@ -150,3 +166,5 @@ Lumina は Windows 10/11 で動く、Gemini 用のローカル Web 画面です�
 Python は不要です（必要なら Lumina が専用のものをダウンロードします）。コード署名がないため、SmartScreen の警告が出ることがあります。初回起動時に使うものを選んでログインします。Gemini ウェブ版の自動操作は Google の規約で禁止されているため、重要なアカウントは使わないでください。
 
 **更新：** オレンジ色のバージョン番号をクリック。**アンインストール：** Windows の「設定」→「アプリ」→ Lumina、または `Uninstall.cmd`。会話とファイルは、チェックを入れない限り残ります。
+
+**追加の Chrome ウィンドウ：** Lumina は専用の最小化された Chrome ウィンドウで作業します。開いて様子を見て、また最小化しても問題ありません。作業中は、そこに入力したり閉じたりしないでください。Google が同意を求めると前面に出るので、「同意」を押してから Lumina で「↻ 再回答」を押します。

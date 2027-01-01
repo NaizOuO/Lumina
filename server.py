@@ -10,6 +10,8 @@ import json
 import os
 import re
 import secrets
+import select
+import socket
 import subprocess
 import sys
 import threading
@@ -1512,9 +1514,9 @@ def web_run(path, d):
                          key=run["run_id"] if run else None)
             return {k: r.get(k) for k in ("markdown", "codes", "url", "model_changed", "warning")}
         except webgem.WebError as e:
-            if e.kind == "consent":          # Google 要本人同意：把 Chrome 打開到那個帳號，按完再重新回答
-                WEB.open_chrome(WEB.url(WEB.slot(int(d["slot"]))))
-                return {"kind": "consent", "error": f"Google 要你本人同意「{e}」。在打開的 Chrome 附加一個同類的檔案（圖片、影片要分別同意），按「同意」，再回來按「↻ 重新回答」。"}
+            if e.kind == "consent":          # Google 要本人同意：把停在同意畫面的那個視窗叫出來，按完再重新回答
+                WEB.show(int(d["slot"]))
+                return {"kind": "consent", "error": f"Google 要你本人同意「{e}」。在跳出來的 Chrome 按「同意」，再回來按「↻ 重新回答」。圖片和影片要分別同意。"}
             return {"kind": e.kind, "error": str(e)}
         except (OSError, KeyError, ValueError) as e:
             return {"kind": "before", "error": f"{type(e).__name__}: {e}"}
@@ -2875,6 +2877,13 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # ---- helpers ----
+    def hung_up(self):
+        """對方是不是已經斷線（長輪詢等待時用）。"""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        except (OSError, ValueError):
+            return True
+
     def send_json(self, obj, code=200):
         b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -3159,7 +3168,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "forbidden"}, 403)
             act = u.path.rsplit("/", 1)[-1]
             if act == "poll":
-                job = WEB.poll(d)
+                job = WEB.poll(d, self.hung_up)
                 try:
                     return self.send_json(job)
                 except OSError:

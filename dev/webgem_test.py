@@ -80,7 +80,7 @@ class Chrome(threading.Thread):
         super().__init__(daemon=True)
         self.accounts = [{"email": "main@x.tw", "name": "主人", "u": 0}, {"email": "a@x.tw", "name": "甲", "u": 1}, {"email": "b@x.tw", "name": "乙", "u": 2}]
         self.script, self.got, self.on, self.model = [], [], True, "目前是 Neon"
-        self.jobs, self.peak, self.remove = [], 0, []
+        self.jobs, self.peak, self.remove, self.shown = [], 0, [], True
 
     def run(self):
         while True:
@@ -104,6 +104,8 @@ class Chrome(threading.Thread):
             return {"ok": True}
         if a == "remove":
             return self.remove.pop(0) if self.remove else {"ok": True, "done": "deleted"}
+        if a == "show":
+            return {"ok": True, "shown": self.shown}
         if a == "accounts":
             return {"ok": True, "accounts": self.accounts}
         if a == "usage":
@@ -477,7 +479,11 @@ ev = chat("問")
 check("模型被換掉會提醒", any("Flash-Lite" in e.get("text", "") for e in ev if e.get("event") == "file_note"))
 C.model, C.script, k = "目前是 Neon", [{"ok": False, "stage": "before", "gate": "consent", "error": "根據圖像和檔案建立內容"}], len(OPENED)
 ev = chat("要同意")
-check("Google 要本人同意：打開 Chrome、請使用者按，不代按", ("你本人同意" in error(ev), len(OPENED) - k), (True, 1))
+check("Google 要本人同意：把原本的視窗叫出來請使用者按，不代按、不另外開", ("你本人同意" in error(ev), C.jobs[-1]["action"], len(OPENED) - k), (True, "show", 0))
+C.shown = False
+HUB.show(0)
+check("那個視窗已經不在：才另外開一個", len(OPENED) - k, 1)
+C.shown = True
 C.script = ["好"]
 check("沒送出去的那一則，說「繼續」會補上", (reply(chat("繼續", conversation_id=ev[-1]["conversation_id"])), "要同意" in C.got[-1]["text"]), ("好", True))
 OPENED.clear()
@@ -669,6 +675,48 @@ check("重設時間", [f(t) for t in ("將於下午11:35 重設", "將於上午4
       ["1208 2335", "1209 0435", "1209 0000", "1208 2335", None])
 check("用量看不懂就不猜", webgem.parse_usage({"text": "歡迎使用\n100% 免費"}), {})
 check("剩餘換算成已用", webgem.parse_usage({"text": "5-hour limit\n77% remaining"})["h5"], 23.0)
+
+# ---------------------------------------------------------------- Chrome 剛被關掉
+import socket  # noqa: E402
+
+
+def dangling():
+    """開始等工作，然後突然斷線（Chrome 被關掉就是這樣）。"""
+    s = socket.create_connection(("127.0.0.1", server.PORT))
+    b = json.dumps({"token": HUB.token, "build": "t"}).encode()
+    s.sendall(b"POST /api/web/ext/poll HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Length: %d\r\n\r\n" % (server.PORT, len(b)) + b)
+    return s
+
+
+webgem.ALIVE, webgem.POLL = 45, 25
+C.on = False
+time.sleep(1.5)                               # 等假的 Chrome 手上那一次輪詢結束
+s = dangling()
+time.sleep(0.4)
+check("連著的時候算上線", HUB.online())
+s.close()
+check("斷線馬上算離線，不用等 45 秒", settle(lambda: not HUB.online(), 4))
+OPENED.clear()
+server.webgem.Hub.open_chrome = lambda self, *u: (OPENED.append(u), setattr(C, "on", True))
+C.script, n, t0 = ["又打開了"], len(C.got), time.time()
+check("關掉後馬上再問：自己打開、只送一次", (reply(chat("關掉又問")), len(OPENED), len(C.got) - n, time.time() - t0 < 15), ("又打開了", 1, 1, True))
+C.on = False
+time.sleep(1.5)
+s = dangling()
+time.sleep(0.4)
+OPENED.clear()
+C.script, n = ["沒有弄丟"], len(C.got)
+threading.Timer(0.05, s.close).start()
+check("送出的同時被關掉：工作不會弄丟，也不會送兩次", (reply(chat("同時關掉")), len(C.got) - n), ("沒有弄丟", 1))
+(HUB.dir / "chrome").mkdir(exist_ok=True)
+(HUB.dir / "chrome/lockfile").write_text("")
+C.on = False
+time.sleep(1.5)
+HUB.seen = 0
+OPENED.clear()
+C.script = ["醒了"]
+threading.Timer(2, lambda: setattr(C, "on", True)).start()
+check("Chrome 開著、擴充功能睡著：等它醒，不多開視窗", (reply(chat("等一下")), len(OPENED)), ("醒了", 0))
 
 srv.shutdown()
 print(f"{count} 項檢查，{len(fails)} 項失敗")

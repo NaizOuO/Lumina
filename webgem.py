@@ -160,6 +160,7 @@ class Hub:
         self.multi = lambda: False                 # server.py 換成讀設定
         self.claims = {}                           # 哪一次回答用哪個副帳：一件工作從頭到尾用同一個
         self.queue, self.waiting = [], {}          # 要給擴充功能的工作；編號 → {"event", "result", "log"}
+        self.poller = None
         self.seen, self.build, self.last_send, self.reloaded, self.last = 0, "", 0, 0, {}
         self.token = self._token()
         self.data = self._load()
@@ -229,16 +230,25 @@ class Hub:
     def online(self):
         return time.time() - self.seen < ALIVE
 
-    def poll(self, d):
-        end = time.time() + POLL
+    def poll(self, d, gone=lambda: False):
+        """gone()：對方已經斷線（Chrome 被關掉）。這時不能把工作交出去，也要馬上算離線，下一則才會重新打開 Chrome。"""
+        end, me = time.time() + POLL, object()
         with self.cond:
+            self.poller = me
             self.seen, self.build = time.time(), str(d.get("build") or "")
             if self.build != self.want_build() and not self.queue and not self.waiting and time.time() - self.reloaded > 60:   # 擴充功能更新了，Chrome 還在跑舊的
                 self.reloaded = time.time()        # 有工作進行中時不重新載入，會把它打斷
                 return {"id": "reload", "action": "reload"}
-            while not (self.queue and self.enabled()) and time.time() < end:      # 設定裡關掉時什麼工作都不給
+            while True:
+                if gone():
+                    if self.poller is me:              # 沒有更新的連線：Chrome 真的關了
+                        self.seen = 0
+                    return {}
+                if (self.queue and self.enabled()) or time.time() >= end:      # 設定裡關掉時什麼工作都不給
+                    break
                 self.cond.wait(1)
-                self.seen = time.time()
+                if not gone():
+                    self.seen = time.time()
             if not self.enabled():
                 return {}
             return self.queue.pop(0) if self.queue else {}
@@ -292,14 +302,31 @@ class Hub:
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 7                     # SW_SHOWMINNOACTIVE
         subprocess.Popen([self.chrome_exe(), f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
-                          "--disable-background-timer-throttling", "--disk-cache-size=50000000", "--new-window", *(urls or ["about:blank"])], startupinfo=si,
+                          "--disable-background-timer-throttling",
+                          "--disable-backgrounding-occluded-windows", "--disable-features=CalculateNativeWinOcclusion",      # 被別的視窗蓋住時也要繼續更新
+                          "--disk-cache-size=50000000", "--new-window", *(urls or ["about:blank"])], startupinfo=si,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+
+    def show(self, i):
+        """把這個副帳正在用的視窗叫到前面；沒有的話才另外開一個。"""
+        try:
+            if self.online() and self.job("show", 20, lane=self.lane(i)).get("shown"):
+                return
+        except WebError:
+            pass
+        self.open_chrome(self.url(self.slot(i)))
 
     def ensure_online(self):
         if self.online():
             return
         if not (self.dir / "chrome").is_dir():
             raise WebError("offline", "還沒設定網頁版帳號。請按左下角的帳號，先登入一個副帳。")
+        # Chrome 開著、只是擴充功能睡著了（最多約 30 秒會醒）：等一下，不要多開一個視窗。Chrome 執行時才有這個檔
+        end = time.time() + 35
+        while (self.dir / "chrome" / "lockfile").exists() and time.time() < end:
+            if self.online():
+                return
+            time.sleep(0.5)
         self.open_chrome()
         end = time.time() + 30
         while time.time() < end:
@@ -428,7 +455,9 @@ class Hub:
                     queued = any(q["id"] == jid for q in self.queue)
                     if queued and time.time() - self.seen > ALIVE:
                         self.queue = [q for q in self.queue if q["id"] != jid]
-                        raise WebError("offline", "Lumina 專用的 Chrome 沒有回應，訊息還沒送出。")
+                        e = WebError("offline", "Lumina 專用的 Chrome 沒有回應，訊息還沒送出。")
+                        e.unsent = True
+                        raise e
                     if w["stop_at"] and time.time() - w["stop_at"] > 30:
                         raise WebError("stopped", "已停止（網頁那邊沒有回應，可能還在寫）")
                     if time.time() > end:
@@ -603,6 +632,8 @@ class Hub:
         try:
             return self._send(i, text, files, url, model, timeout, on_log, key)
         except WebError as e:
+            if getattr(e, "unsent", False):            # 剛好在這時候被關掉，還沒交出去：重新打開再送一次
+                return self._send(i, text, files, url, model, timeout, on_log, key)
             if e.kind != "wrong_account":
                 raise
         self.scan((self.data.get("main") or {}).get("email") or "")
