@@ -1,7 +1,7 @@
 """發布新版（開發者用）：改版本號 → 產生 manifest.json 與 zip → git commit、tag、push → 建 GitHub Release。
 
 用法：
-    python release.py 1.1.0 "更新內容第一行" "第二行" ...
+    python release.py 1.1.0           更新內容取自 CHANGELOG.md 的「## 1.1.0」那一段
     python release.py --pack           只產生 dist/ 裡的 zip（不改版本、不上傳）
 
 使用者的電腦會從 Release 的 zip 自動更新，zip 裡只放 PROGRAM_FILES，
@@ -10,6 +10,7 @@ data/（個人資料）不會被打包，也不會進 git（見 .gitignore）。
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -27,7 +28,7 @@ PROGRAM_FILES = ["server.py", "version.py", "updater.py", "components.py", "comm
                  "skills/pdf-document/SKILL.md", "skills/pdf-document/references/packages.md",
                  "skills/pdf-document/references/notes.typ", "skills/pdf-document/references/report.typ",
                  "skills/pdf-document/references/slides.typ", "skills/pdf-document/references/letter.typ", "static/icon.png", "static/icon.ico",
-                 "Lumina.cmd", "Uninstall.cmd", "tools/start.ps1", "tools/uninstall.ps1", "啟動.vbs", "關閉.bat", "README.md", "CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
+                 "Lumina.cmd", "Uninstall.cmd", "tools/start.ps1", "tools/uninstall.ps1", "啟動.vbs", "關閉.bat", "README.md", "LICENSE", "CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
                  f"static/backgrounds/{n}-{t}.jpg" for n in ("wave", "contour", "bloch", "dusk", "field")
                  for t in ("dark", "light")] + sorted(
                  p.relative_to(ROOT).as_posix() for p in (ROOT / "static" / "vendor").rglob("*") if p.is_file())
@@ -39,6 +40,12 @@ def sha256(path):
 
 def current_version():
     return re.search(r'VERSION = "([^"]+)"', (ROOT / "version.py").read_text(encoding="utf-8")).group(1)
+
+
+def changes(ver):
+    """CHANGELOG.md 裡這一版的內容。"""
+    m = re.search(rf"^## {re.escape(ver)}\b[^\n]*\n(.*?)(?=^## |\Z)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M | re.S)
+    return m.group(1).strip() if m else ""
 
 
 def set_version(ver):
@@ -75,15 +82,16 @@ def main(argv):
         return
     if not argv or not re.fullmatch(r"\d+\.\d+\.\d+", argv[0]):
         sys.exit(__doc__)
-    ver, notes = argv[0], argv[1:] or ["更新"]
+    ver, body = argv[0], changes(argv[0])
+    if not body:
+        sys.exit(f"CHANGELOG.md 裡沒有「## {ver}」這一段。先寫更新內容再發布。")
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     if branch != "main":                   # 測試中的修改放在別的分支：合併回 main 才能發布
         sys.exit(f"現在在 {branch} 分支。先合併回 main 再發布。")
     set_version(ver)
     zips = pack(ver)
-    body = "\n".join(f"- {n}" for n in notes)
     run("git", "add", "-A")
-    run("git", "commit", "-m", f"Lumina v{ver}\n\n{body}")
+    run("git", "commit", "-m", f"Lumina v{ver}\n\n{body}" + (f"\n\n{os.environ['RELEASE_TRAILER']}" if os.environ.get("RELEASE_TRAILER") else ""))
     run("git", "tag", f"v{ver}")
     run("git", "push", "origin", "HEAD", f"v{ver}")
     run("gh", "release", "create", f"v{ver}", *map(str, zips), "--title", f"v{ver}", "--notes", body)

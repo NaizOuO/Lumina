@@ -121,7 +121,9 @@ Gemini 網頁的顯示語言請用中文或英文。日文有支援，但還沒�
 
 看 [CONTRIBUTING.md](CONTRIBUTING.md)。更新紀錄在 [CHANGELOG.md](CHANGELOG.md)，安全問題看 [SECURITY.md](SECURITY.md)，用到的第三方元件看 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
-Lumina 是個人做的，和 Google、Anthropic、OpenAI 沒有關係。
+## 授權
+
+[MIT](LICENSE)。Lumina 是個人做的，和 Google、Anthropic、OpenAI 沒有關係。
 
 ---
 
