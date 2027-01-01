@@ -23,7 +23,9 @@ description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigrav
 
 ## 授權
 
-`lumina_approve` 不要加進「永遠允許」。加了以後，Lumina 要執行的指令就沒有人看過了。
+多數時候不會問。要離開沙盒時由你決定，標準在 `general.md` 的「授權」。
+
+使用者嫌 `lumina_approve` 一直跳確認，可以自己把它加進允許清單。電腦沒有沙盒的不要加，那時候每次都要使用者看過。
 
 ## 安裝（使用者做一次）
 

@@ -15,13 +15,13 @@ description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigrav
 4. 回「還沒好」：用**同一個** `job_id` 再呼叫。工具逾時也一樣，工作還在 Lumina 那邊繼續跑，不要重派。
 5. 完成：查證關鍵的行號和數字，再繼續你的工作。
 
-停下來問使用者的情況只有三種：等待授權、你不確定答案的「需要回答」、不確定有沒有送出。
+停下來問使用者的情況只有三種：回報寫「先問使用者」的授權、你不確定答案的「需要回答」、不確定有沒有送出。
 
 ## 和 Claude 不同的地方
 
 - **等待時間**：Codex 的工具逾時預設 60 秒，所以沒有另外設定時，`lumina_result` 一次最多等 50 秒。照下面的安裝設定，可以一次等 10 分鐘。
 - **沒有完成通知**：Codex 的文件沒有提到工具會移到背景。要同時做幾件，就先連續 `lumina_ask`，最後再一件一件拿結果。
-- **授權**：全自動模式也一樣，`lumina_approve` 要使用者親自同意。下面的設定會讓 Codex 每次都先問。
+- **授權**：要離開沙盒時由你決定，標準在 `general.md` 的「授權」。這裡說的是 Lumina 自己的沙盒，和 Codex 的沙盒無關。電腦沒有沙盒時，`lumina_approve` 會標成有風險，Codex 會先問使用者。
 - **讀全文**：全文存在 Lumina 的資料夾，通常在你的工作區外面。讀不到就用 `detail=full`，不要為了讀它去放寬沙盒。
 - **沙盒管不到 Lumina**：它在自己的程序裡工作，權限由 Lumina 管。你在唯讀模式時，不要用 `work_dir` 派它改檔，等於繞過使用者的設定。
 - **同一個資料夾**：派它改某個資料夾時，你先不要改同一個資料夾，等結果回來再動。
@@ -39,9 +39,6 @@ tool_timeout_sec = 660
 [mcp_servers.lumina.env]
 PYTHONUTF8 = "1"
 LUMINA_WAIT = "600"
-
-[mcp_servers.lumina.tools.lumina_approve]
-approval_mode = "prompt"
 ```
 
 `LUMINA_WAIT` 要比 `tool_timeout_sec` 小。設好重開後，`lumina_result` 說明裡的等待上限會跟著變成 600 秒。

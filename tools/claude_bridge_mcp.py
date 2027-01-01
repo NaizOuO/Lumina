@@ -65,11 +65,16 @@ def tools():
     num = lambda d: {"type": "integer", "description": d}
     paths = lambda d: {"type": "array", "items": {"type": "string"}, "description": d}
     default, top = waits()
-    # 標明哪些只是讀資料：Codex 這類助手會照這個決定要不要先問使用者。回答授權標成有風險，讓助手自己的介面也攔一次
+    # 標明哪些只是讀資料：Codex 這類助手會照這個決定要不要先問使用者。
+    # 有沙盒時，授權由助手依交辦的範圍決定；沒有沙盒的電腦，回答授權標成有風險，讓助手自己的介面也攔一次
+    try:
+        boxed = bool(get("/api/version", 3).get("sandbox"))
+    except Exception:
+        boxed = False
     read = {"lumina_result", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"}
     T = lambda name, desc, props, *need: {"name": name, "description": desc, "inputSchema": {
         "type": "object", "properties": props, "required": list(need)},
-        "annotations": {"readOnlyHint": name in read, "destructiveHint": name == "lumina_approve", "openWorldHint": name == "lumina_ask"}}
+        "annotations": {"readOnlyHint": name in read, "destructiveHint": name == "lumina_approve" and not boxed, "openWorldHint": name == "lumina_ask"}}
     return [
         T("lumina_ask", "把工作交給 Lumina：長影片、錄音、大 PDF、大量檔案、要先讀很多才能摘要的工作。"
           "也能派它寫程式：給 work_dir 和 accept，做完由程式重跑驗收，沒過會自己修。"
@@ -82,7 +87,7 @@ def tools():
            "conversation_id": text("接著之前的對話追問（lumina_result 會給），專案和資料夾會沿用"),
            "project": text("專案名稱或 id：帶上它的指示、記憶和檔案（只能讀）"),
            "work_dir": text("要改檔或執行指令時，填工作資料夾的完整路徑。影片超過 100 MB 也要給（填影片所在的資料夾，影片照樣放在 files），它才能切段"),
-           "accept": text("驗收指令，在 work_dir 裡執行，例如 python test.py，結束碼 0 算通過。直接填就好，要不要授權 lumina_result 會說；指令裡的測試檔 Lumina 不能改"),
+           "accept": text("驗收指令，在 work_dir 裡執行，例如 python test.py，結束碼 0 算通過。直接填就好，會在沙盒外由程式執行；指令裡的測試檔 Lumina 不能改"),
            "protect": paths("其他不准 Lumina 改的檔案（工作資料夾裡的）"),
            "model": text("通常不用給。要挑時先看 lumina_models，它會說每個適合做什麼")}),
         T("lumina_result", "拿 lumina_ask 的結果；還沒好會回報進度，再呼叫一次就好。你重開過也拿得到。"
@@ -92,9 +97,9 @@ def tools():
         T("lumina_reply", "回答 Lumina 的反問（lumina_result 回報「需要回答」時）。確定知道就直接回答，不確定就先問使用者。",
           {"job_id": text("工作編號"), "answer": text("答案"), "request_id": text("lumina_result 給的問題編號")}, "job_id", "answer"),
         T("lumina_cancel", "取消還沒做完的工作。", {"job_id": text("工作編號")}, "job_id"),
-        T("lumina_approve", "回答 Lumina 的授權詢問（lumina_result 回報「等待授權」時）。先把要執行的內容告訴使用者，"
-          "使用者明確同意才用 allow，否則用 deny。",
-          {"job_id": text("工作編號"), "decision": text("allow 這一次；allow_all 這段工作裡同一個程式都允許；deny 拒絕",
+        T("lumina_approve", "回答 Lumina 的授權詢問（lumina_result 回報「等待授權」時）。照 lumina_result 寫的做：說由你決定的，"
+          "依使用者交辦的範圍判斷；說要先問使用者的，使用者明確同意才用 allow。",
+          {"job_id": text("工作編號"), "decision": text("allow 這一次；allow_all 這件工作後面同樣的都允許；deny 拒絕",
                                                  enum=["allow", "allow_all", "deny"]),
            "request_id": text("lumina_result 給的詢問編號"), "reason": text("拒絕的原因（會告訴模型）")}, "job_id", "decision"),
         T("lumina_projects", "列出 Lumina 的專案；給 name 時回傳那個專案的指示、記憶和檔案清單。",
@@ -333,7 +338,7 @@ INSTRUCTIONS = (
     "自己做：小修改、需要你判斷或和使用者討論的事。"
     "用法：lumina_ask 交出去拿到 job_id，再用 lumina_result 拿結果；還沒好就再呼叫一次，不要重派。"
     "說清楚要什麼和拿來做什麼；有合適的 recipe 就只給範本名稱、變數、檔案。同一份內容追問帶 conversation_id，換題目就開新的。"
-    "回報「等待授權」：先問使用者，得到同意才用 lumina_approve，不要自己決定。回報「需要回答」：確定才答，不確定問使用者。"
+    "回報「等待授權」：照裡面寫的，由你依交辦範圍決定，或先問使用者，再用 lumina_approve。回報「需要回答」：確定才答，不確定問使用者。"
     "狀態是「不確定有沒有送出」時不要重送，請使用者看過。結果由你查證、整理後再回答使用者。\n"
     "要挑模型先看 lumina_models。一個檔案最多 100 MB，影片更大時給 work_dir 讓它切段。"
     "長影片不要用會把畫面和逐字稿整個塞進你對話的工具。"

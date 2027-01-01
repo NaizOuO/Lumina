@@ -27,6 +27,7 @@ import checkpoints
 import command_guard
 import jobs
 import recipes
+import sandbox
 import tidy
 import webgem
 import tool_norm
@@ -250,7 +251,7 @@ PERM_MAX = 1800                                       # 按「＋5 分鐘」最�
 ACTIVE = {}          # conversation id -> {"emit", "cwd", "run_id"}：正在介面上串流的對話
 HELD = {}            # 網頁上正在用的工作資料夾：這次請求 -> 資料夾。從開始到編譯、驗收、存檔都算，派來的工作要等它結束
 BUSY = set()         # 正在回答的對話，包含回答完之後的編譯、驗收、存檔（ACTIVE 在模型結束時就拿掉了）
-CONV_ALLOW = {}      # conversation id -> {程式名稱}：「這段對話都允許」
+CONV_ALLOW = {}      # conversation id -> {程式名稱}：「這段對話都允許」；"*" 是這段對話都可以離開沙盒
 PENDING = {}         # 授權請求 id -> {"event", "nonce", "answer", "cid"}
 PERM_LOCK = threading.Lock()
 
@@ -484,7 +485,8 @@ def install_lumina():
     line = f'@"{exe}" -X utf8 "%~dp0..\\..\\tools\\lumina.py" %*'
     (bin_dir / "lumina.cmd").write_text(line + "\r\n", encoding=oem, errors="replace")
     if str(bin_dir) not in os.environ.get("PATH", ""):
-        os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        # Lumina 用的這支 Python 也排前面：從桌面啟動時，python 會先找到微軟商店版的管理員，那一支在沙盒裡不准執行
+        os.environ["PATH"] = os.pathsep.join([str(bin_dir), str(Path(sys.executable).parent), os.environ.get("PATH", "")])
 
 
 SAME_CALL_MAX = 4       # 一模一樣的工具呼叫連續幾次就擋（查詢進度、等待類的不算）
@@ -582,6 +584,8 @@ def _edit_paths(args):
 def _judge_tool(tool, args, run, cid, own, role):
     """統一格式的工具呼叫 → 決定。cid 是介面上的對話，own 是實際呼叫的對話（子代理時不同）。"""
     work = bool(run and run.get("work_dir"))       # 工作模式：專案綁定了資料夾
+    if tool == "run_command" and run and not args.get("Cwd"):       # 模型沒寫位置時，agy 從自己的工作資料夾開始跑
+        args = {**args, "Cwd": str(run["cwd"])}
     roots = [WORK, OUTPUT, UPLOADS] + ([Path(run["cwd"])] if run else []) + ([Path(run["work_dir"])] if work else [])
     command = str(args.get("CommandLine") or "")
     if tool == "run_command" and lumina_ok(command, str(args.get("Cwd") or ""), roots):
@@ -690,11 +694,23 @@ def _judge_tool(tool, args, run, cid, own, role):
     # 改檔案的工具也只能寫 output。以前是一律拒絕，模型讀不了 pptx、解不了轉址，只能放棄或繞路。
     if not run or run.get("background"):
         return done("deny", "背景工作不能執行指令。", "背景工作")
+    # 先關在沙盒裡，裡面不問；要離開沙盒才往下判斷。沙盒沒有作用的電腦（或還沒確認）照舊詢問。
+    # Lumina 自己的截圖、裝套件是在沙盒外執行的，跟離開沙盒一樣看待；使用者自己加的 MCP 工具每次都問
+    shell, own_tool = tool == "run_command", (tool == "call_mcp_tool" and args.get("ServerName") == "lumina"
+                                                 and args.get("ToolName") != "web_read")      # 網址夾帶很長的資料：每次都問
+    boxed = bool(run.get("sandbox")) and (shell or own_tool) and SANDBOX.ready()
+    if boxed and shell and not sandbox.bypass(args):
+        log_perm({**base, "decision": "auto_approve", "note": "沙盒"})      # 畫面上已經有這道指令，不用再多一行「允許」
+        return {"decision": "auto_approve"}
+    if shell and run.get("sandbox") and sandbox.bypass(args) and command_guard.wipes(a, command):
+        return done("deny", "會把整個資料夾刪掉的程式不能離開沙盒執行。留在沙盒裡跑（BypassSandbox 設成 false），或把刪除的部分拿掉。", "離開沙盒刪除資料夾")
     if load_settings().get("auto_approve"):      # 使用者在設定開了自動模式：不再詢問，全部直接執行（有風險的也是）
         return done("auto_approve", note="自動模式")
     network = any("網路" in w for w in a["warnings"])
     if a["level"] == "ask" and a["key"] and a["key"] in load_perms()["always"]:
         return done("auto_approve", note=f"永遠允許：{a['key']}")
+    if boxed and "*" in CONV_ALLOW.get(cid, set()):
+        return done("auto_approve", note="這段對話都允許")
     if a["program"] in CONV_ALLOW.get(cid, set()) and not network:
         return done("auto_approve", note=f"這段對話允許 {a['program']}")
 
@@ -707,7 +723,8 @@ def _judge_tool(tool, args, run, cid, own, role):
                  "summary": str(args.get("toolSummary") or args.get("toolAction") or ""), "level": a["level"],
                  "warnings": a["warnings"], "key": a["key"], "program": a["program"],
                  # 串了好幾個指令時不給「這段對話都允許」：選項只會以第一個指令命名，按了等於允許其他沒看清楚的指令
-                 "can_conv": bool(a["program"]) and not network and a.get("segments", 1) == 1,
+                 "can_conv": boxed or (bool(a["program"]) and not network and a.get("segments", 1) == 1),
+                 "outside": boxed, "plain": command_guard.plain(a, command, boxed) if shell else a["warnings"],
                  "script": (a["script"] or "")[:6000], "script_path": a["script_path"], "wait": PERM_WAIT})
     req["deadline"] = time.time() + PERM_WAIT
     while not req["event"].wait(1):            # 使用者按「＋5 分鐘」會把 deadline 往後延
@@ -719,6 +736,9 @@ def _judge_tool(tool, args, run, cid, own, role):
     choice = ans.get("choice")
     if choice == "once":
         return done("auto_approve", asked=True, note="允許一次")
+    if choice == "conv" and boxed:
+        CONV_ALLOW.setdefault(cid, set()).add("*")
+        return done("auto_approve", asked=True, note="這段對話都允許")
     if choice == "conv" and a["program"] and not network:
         CONV_ALLOW.setdefault(cid, set()).add(a["program"])
         return done("auto_approve", asked=True, note=f"這段對話都允許 {a['program']}")
@@ -1201,6 +1221,9 @@ OUTPUT_HINT = ("\n\n[輸出檔案] 如果使用者要你產生檔案（例如 md
 
 WORK_HINT = ("\n\n[Lumina Code] 這個工作階段的工作資料夾是 {dir}。工作守則在 .agents/rules/lumina.md（已載入），"
              "需要時再讀 lumina-plan、lumina-field-check 規則和 lumina-visual-verify 技能。")
+SANDBOX_HINT = ("\n\n[沙盒] 終端機指令在沙盒裡跑：只能讀寫這次的工作資料夾和附件，不能連網，也連不到本機網站。"
+                "查網頁用 web_read，裝 Python 套件用 venv_install，不用離開沙盒。"
+                "真的要連網、開本機網站或用 Playwright，才把 run_command 的 BypassSandbox 設成 true，並在 toolSummary 用中文寫一句它會做什麼；使用者可能會先看過。")
 RESEARCH_HINT = ("\n\n[查資料] 遇到下面這些情況，先用 search_web 上網查，"
                  "不要憑印象回答：可能已經過時的資訊（版本、價格、新聞、規定）、你不確定的事實、"
                  "外部網站或服務實際的樣子、函式庫或 API 的實際行為（特別是出錯時會怎樣）。"
@@ -2780,7 +2803,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/settings":
             return self.send_json({**load_settings(), "web_on": web_on()})
         if u.path == "/api/version":
-            return self.send_json({"version": version.VERSION, "boot": BOOT_ID})
+            return self.send_json({"version": version.VERSION, "boot": BOOT_ID, "sandbox": bool(SANDBOX.known())})
         if u.path == "/api/update/check":
             return self.send_json(updater.check(force=q.get("force", ["0"])[0] == "1"))
         if u.path == "/api/code":                 # Lumina Code 的工作區清單
@@ -3427,7 +3450,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "先讀這個檔案，從中斷的地方繼續，做過的不要重做。")
         wd = ws_dir(ws) if ws else None
         extra_hint = ((SEARCH_HINT if d.get("search") else "") + TOOLS_HINT
-                      + (WORK_HINT.format(dir=wd) if wd else OUTPUT_HINT.format(dir=out_dir(pr))))
+                      + (WORK_HINT.format(dir=wd) if wd else OUTPUT_HINT.format(dir=out_dir(pr)))
+                      + (SANDBOX_HINT if engine(model) == "agy" and SANDBOX.known() else ""))
         prompt = build_prompt(text + extra_hint, files, instructions,
                               project_block(know, cid or (old and old["id"])) if know else "")
         if engine(model) == "web":
@@ -3498,6 +3522,9 @@ class Handler(BaseHTTPRequestHandler):
             for j in JOBS.sharing(work_dir):
                 emit({"event": "folder_shared", "who": j.get("caller") or "其他助手", "text": (j.get("prompt") or "")[:40]})
         write_hooks(cwd)               # 每次都重寫：模型就算改掉了 hooks.json 也會被還原
+        if engine(model) == "agy":              # 指令關在沙盒裡；專案的檔案和派工指定的驗收檔，指令也不能改
+            cmd += sandbox.args(cwd, [ROOT / "tools", ROOT / "components", DATA / "bin"],
+                                [*(d.get("locked") or []), *([proj_dir(pr["id"]) / "files"] if pr and not work_dir else [])])
         if work_dir:
             write_agents(cwd)          # 找碴子代理（模型自己決定什麼時候呼叫）
             (Path(work_dir) / ".agents" / "lumina_todos.json").unlink(missing_ok=True)   # 任務清單跟工具伺服器一樣每輪重來
@@ -3517,7 +3544,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             snap = None
         if cid:
-            ACTIVE[cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "role": role,
+            ACTIVE[cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "role": role, "sandbox": engine(model) == "agy",
                            "ref_dir": ref_dir, "locked": d.get("locked"), "job": d.get("job")}
             self.busy.add(cid); BUSY.add(cid)
         emit({"event": "run", "run_id": run_id})
@@ -3582,7 +3609,7 @@ class Handler(BaseHTTPRequestHandler):
             if ev.get("event") == "init":
                 new_cid = ev.get("conversation_id") or new_cid
                 remember_run(new_cid)
-                ACTIVE[new_cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan,
+                ACTIVE[new_cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "sandbox": engine(model) == "agy",
                                    "role": role, "ref_dir": ref_dir, "locked": d.get("locked"), "job": d.get("job")}
                 self.busy.add(new_cid); BUSY.add(new_cid)
                 if is_new and new_cid:          # 新對話：馬上出現在左側清單，標題也先用問題產生
@@ -4044,12 +4071,16 @@ def _versions():
     return {"lumina": version.VERSION, "agy": _AGY_VER[0]}
 
 
+SANDBOX = sandbox.Sandbox(DATA / "sandbox" / "check", DATA / "sandbox" / "state.json", agy_exe, lambda: fast_model("low"))
+
+
 class JobOps(jobs.Ops):
     chat = staticmethod(_self_chat)
     stop = staticmethod(stop_run)
     permit = staticmethod(_permit)
     assess = staticmethod(lambda cmd, wd: command_guard.assess("run_command", {"CommandLine": cmd, "Cwd": wd}, [wd]))
     auto = staticmethod(lambda: bool(load_settings().get("auto_approve")))
+    boxed = staticmethod(lambda: SANDBOX.ready())
     run_check = staticmethod(run_check)
     snapshot = staticmethod(lambda wd: checkpoints.take([wd]))
     changes = staticmethod(checkpoints.changes)

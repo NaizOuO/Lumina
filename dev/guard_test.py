@@ -149,6 +149,97 @@ with tempfile.TemporaryDirectory(prefix="lumina_guard_") as tmp:
     check("背景修正不能執行指令", call("run_command", {"CommandLine": "dir"}, background=True)["asked"], False)
     check("背景修正可以改工作資料夾", call("edit_file", {"Path": py}, background=True)["decision"], "allow")
 
+    # 沙盒：裡面不問，要離開才問；沒確認過有沙盒就照舊問
+    class Box:
+        ok = True
+        def ready(self): return self.ok
+        def known(self): return self.ok
+    server.SANDBOX = box = Box()
+    cmd = lambda c, run=None, **k: call("run_command", {"CommandLine": c, "Cwd": str(W), **k}, run=run, sandbox=True)
+    yes, ask_, no = ("auto_approve", False), ("deny", True), ("deny", False)
+    got = lambda d: (d["decision"], d["asked"])
+    for c in ("python a.py", "dir", "pytest -q", "python -c \"import urllib.request\"", "g++ a.cpp && a.exe", "copy a b"):
+        check(f"沙盒裡不問：{c}", got(cmd(c)), yes)
+        check(f"明寫不離開也不問：{c}", got(cmd(c, BypassSandbox=False)), yes)
+        for v in (True, "true", "True", 1, "yes"):
+            check(f"離開沙盒要問（{v!r}）：{c}", got(cmd(c, BypassSandbox=v)), ask_)
+    for c in ("rm -rf build", "git checkout -- .", "rmdir /s /q build"):
+        check(f"沙盒裡也不准：{c}", got(cmd(c)), no)
+        check(f"離開也不准：{c}", got(cmd(c, BypassSandbox=True)), no)
+    (W / "wipe.py").write_text("import shutil\nshutil.rmtree('build')\n", encoding="utf-8")
+    check("整個刪掉的腳本在沙盒裡可以跑", got(cmd("python wipe.py")), yes)
+    check("整個刪掉的腳本不能到外面跑", got(cmd("python wipe.py", BypassSandbox=True)), no)
+    (W / "sub").mkdir(exist_ok=True)
+    (W / "sub" / "w.py").write_text("import shutil\nshutil.rmtree('build')\n", encoding="utf-8")
+    for c in (f"Set-Location {W}; python wipe.py", f'cd "{W}" && python wipe.py', f"cd /d {W} & python wipe.py", "cd sub; python w.py",
+              f"Set-Location -Path '{W}'; .venv\\Scripts\\python wipe.py", "python wipe.py --x 1"):
+        check(f"先換資料夾再跑也看得到腳本：{c}", got(cmd(c, BypassSandbox=True)), no)
+    server.load_settings = lambda: {"auto_approve": True}
+    check("自動模式也不能到外面刪資料夾", got(cmd("python wipe.py", BypassSandbox=True)), no)
+    check("自動模式離開沙盒不問", got(cmd("python a.py", BypassSandbox=True)), yes)
+    server.load_settings = lambda: {"auto_approve": False}
+    e = next(x for x in cmd("python -c \"import requests;requests.get('https://arxiv.org/a')\"", BypassSandbox=True)["events"] if x["event"] == "permission")
+    check("詢問寫白話", (e["plain"], e["outside"], e["can_conv"]), (["會連上網路：arxiv.org"], True, True))
+    (W / "site.py").write_text("import urllib.request\nurllib.request.urlopen('http://127.0.0.1:8000/')\n", encoding="utf-8")
+    e = next(x for x in cmd("python site.py", BypassSandbox=True)["events"] if x["event"] == "permission")
+    check("只連本機的不說成上網", e["plain"], ["會在這台電腦上開一個測試用的網站"])
+    server.CONV_ALLOW["main"] = {"*"}
+    check("這段對話允許過就不再問", got(cmd("python a.py", BypassSandbox=True)), yes)
+    lum = lambda n, a: got(call("call_mcp_tool", {"ServerName": "lumina", "ToolName": n, "Arguments": a}, sandbox=True))
+    check("允許過，截圖工具也不再問", lum("run_capture", {"program": "a.py"}), yes)
+    check("網址夾帶很長的資料還是要問", lum("web_read", {"url": "https://x.com/?q=" + "a" * 400}), ask_)
+    check("使用者自己加的工具還是要問", got(call("call_mcp_tool", {"ServerName": "my_tools", "ToolName": "x", "Arguments": {}}, sandbox=True)), ask_)
+    server.CONV_ALLOW.clear()
+    check("子代理在沙盒裡也不問", got(call("run_command", {"CommandLine": "python a.py", "Cwd": str(W)}, True, sandbox=True)), yes)
+    check("規劃模式照樣不能執行", got(call("run_command", {"CommandLine": "dir", "Cwd": str(W)}, sandbox=True, plan=True)), no)
+    box.ok = False
+    check("沒有沙盒的電腦照舊要問", got(cmd("python a.py")), ask_)
+    box.ok = True
+    check("本地模型沒有沙盒，照舊要問", call("run_command", {"command_line": "python a.py", "working_dir": str(W)})["asked"], True)
+
+    # 救不回來的刪除：真的出過事的寫法，和長得像但沒事的
+    lv = lambda c: command_guard.assess("run_command", {"CommandLine": c, "Cwd": str(W)}, [W])["level"]
+    for c in ("git checkout -- .", "git checkout .", "git checkout -f main", "git -C sub checkout -- a.py", "git restore a.py", "git stash drop", "git stash clear",
+              "git branch -D x", "git branch -d x", "git worktree remove --force ../w", "git switch --discard-changes main", "git reset HEAD~1 --hard", "git clean -x -fd",
+              "git -C sub push", "find . -name a -delete", "find . -type f -exec rm {} +", "find . | xargs -n1 dirname | xargs rm -r", "rm --recursive x", "rm --force x",
+              "Get-ChildItem -Recurse *.tmp | Remove-Item", "robocopy a b /MIR", "rsync -a --delete a/ b/", "cmd /c \"rmdir /s /q \\\"D:\\My Documents\\\"\""):
+        check(f"要擋：{c}", lv(c), "block")
+    for c in ("git checkout main", "git checkout -b fix-f", "git branch --merged", "git branch --sort=-committerdate", "git restore --staged a.py", "git stash", "git stash list",
+              "git worktree list", "git switch main", "git reset a.py", "find . -name delete", "ls | xargs echo", "rm a.txt", "grep -r x .", "robocopy a b", "rsync -a a b",
+              "git log --format=%d"):
+        check(f"不該擋：{c}", lv(c) == "block", False)
+    check("網址不會被當成磁碟路徑", command_guard.assess("run_command", {"CommandLine": "curl https://a.com/x", "Cwd": str(W)}, [W])["warnings"],
+          ["會連上網路（下載、上傳或安裝套件）"])
+
+    # 確認沙盒有沒有作用：換成假的 agy
+    import json as _json
+    import sandbox
+    fake = {"out": "inside;{mark}", "n": 0}
+    def agy_run(c, cwd=None, **k):
+        fake["n"] += 1
+        mark = re.search(r"([0-9a-f]{8})$", c[2]).group(1)
+        fake["args"] = c
+        if fake["out"] is not None:
+            (Path(cwd) / "result.txt").write_text(fake["out"].format(mark=mark), encoding="utf-8")
+    keep, sandbox.subprocess = sandbox.subprocess, type("S", (), {"run": staticmethod(agy_run), "DEVNULL": None, "SubprocessError": OSError})
+    def trial(out):
+        fake.update(out=out, n=0)
+        (W / "s.json").unlink(missing_ok=True)
+        s = sandbox.Sandbox(W / "sbx" / "check", W / "s.json", lambda: sys.executable, lambda: "m")
+        return s, s.ready()
+    check("只寫得進裡面：有作用", trial("inside;{mark}")[1], True)
+    s = sandbox.Sandbox(W / "sbx" / "check", W / "s.json", lambda: sys.executable, lambda: "m")
+    check("結果記住，不再測", (s.ready(), fake["n"]), (True, 1))
+    check("換了版本要重測", sandbox.Sandbox(W / "sbx" / "check", W / "s.json", lambda: __file__, lambda: "m").known(), None)
+    check("寫得到外面：沒有作用", trial("outside,inside;{mark}")[1], False)
+    check("改得到規則檔：不算有作用", trial("rules,inside;{mark}")[1], False)
+    check("結果是舊的：不算", trial("inside;deadbeef")[1], False)
+    s, r = trial(None)
+    check("沒測成：先當作沒有，不一直重試", (r, s.ready(), fake["n"], s.known()), (False, False, 1, None))
+    sandbox.subprocess = keep
+    rules = _json.loads(sandbox.args("C:/w", ["C:/r"], ["C:/w/t.py"])[2])["permissions"]
+    check("啟動參數", (rules["allow"], [x.replace("\\", "/") for x in rules["deny"]]), (["read_file(C:/r)"], ["write_file(C:/w/.agents)", "write_file(C:/w/t.py)"]))
+
     # 不認得的工具：唯讀的照常放行，但要提醒；同一輪同一個工具只提醒一次
     u = call("inspect_thing", {"Path": py})
     check("不認得的唯讀工具不擋", u["decision"], "allow")

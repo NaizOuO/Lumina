@@ -6,14 +6,15 @@ agy 在執行任何工具前會呼叫 PreToolUse hook（見 server.py 的 write_
 - ask：要使用者確認，可以「永遠允許」同一種唯讀指令（例如 git status、dir）
 - pass：不是指令、也沒碰到敏感路徑的工具（讀檔、寫輸出檔……）照 agy 原本的規則
 
-注意：黑名單永遠不可能完整，真正的保護是「使用者看過指令才允許」。這裡的工作是把明顯危險的擋掉，
-並把風險標示清楚，讓使用者知道自己在允許什麼。
+注意：黑名單永遠不可能完整，真正的保護是沙盒（見 sandbox.py）：strict 和 ask 的指令關在裡面跑就不用問，
+要離開沙盒、或電腦沒有沙盒時才問。這裡的工作是把救不回來的擋掉，並用看得懂的話說明它會做什麼。
 """
 
 import re
 from pathlib import Path
 
 # ---------- 一律擋下 ----------
+GIT = r"\bgit(?:\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+"     # git 和子指令中間可以夾 -C 資料夾、-c 設定
 BLOCK_PATTERNS = [
     (r"\brm\s+(-\w*[rf]\w*\s+)+", "遞迴／強制刪除（rm -rf）"),
     (r"\b(rmdir|rd)\b[^\n]*\s/s\b", "刪除整個資料夾（rmdir /s）"),
@@ -39,7 +40,15 @@ BLOCK_PATTERNS = [
     (r"\bmklink\b|\bnew-item\b[^\n]*-itemtype\s+(symboliclink|junction|hardlink)", "建立連結（可能繞過資料夾限制）"),
     (r"\bstart-process\b", "另外啟動程式（會脫離這次的檢查）"),
     (r"\bstart\s+(/\w+\s+)*\S+\.(exe|bat|cmd|ps1|vbs|js)\b", "另外啟動程式（會脫離這次的檢查）"),
-    (r"\bgit\s+(push|config|remote\s+(add|set-url))|\bgit\s+reset\s+--hard|\bgit\s+clean\s+-\w*f", "會改動 git 遠端、設定或丟掉修改"),
+    (GIT + r"(push|config|remote\s+(add|set-url)|reset\s+[^\n;&|]*--hard|clean\s+[^\n;&|]*-\w*f)", "會改動 git 遠端、設定或丟掉修改"),
+    # 下面這些都有人真的踩過（見開發清單 6.7）：還沒提交的修改、整批檔案，刪了就沒有了
+    (GIT + r"(checkout\s+([^\n;&|]*\s)?(--(\s|$)|-f\b|--force\b|\.(\s|$))|switch\s+[^\n;&|]*(-f\b|--force\b|--discard-changes)|"
+           r"restore\b(?![^\n;&|]*--staged)|stash\s+(drop|clear)|branch\s+([^\n;&|]*\s)?(-[a-z]?d\b|--delete)|worktree\s+remove\s+[^\n;&|]*(-f\b|--force))",
+     "會丟掉還沒提交的修改或分支"),
+    (r"\brm\s+[^\n;&|]*--(recursive|force|no-preserve-root)", "遞迴／強制刪除（rm -rf）"),
+    (r"\bfind\b[^\n;]*\s-(delete\b|exec(dir)?\s+rm\b)|\bxargs\b[^\n;]*\s(rm|del|rmdir)\b", "整批刪除找到的檔案"),
+    (r"-r(ecurse)?\b[^\n;]*\|[^\n;]*\b(remove-item|ri|rm|del)\b", "整批刪除找到的檔案"),
+    (r"\brobocopy\b[^\n]*/(mir|purge)\b|\brsync\b[^\n]*--del(ete)?", "同步時會刪掉目的地多出來的檔案"),
 ]
 
 # 敏感路徑：讀寫都擋（金鑰、密碼、瀏覽器資料、系統資料夾）
@@ -93,6 +102,9 @@ CODE_RISKS = [
     (r"base64|codecs\.decode|bytes\.fromhex|\\x[0-9a-f]{2}|chr\(", "程式碼有編碼過的內容"),
     (r"os\.environ|getpass|keyring", "讀取環境變數或密碼"),
 ]
+# 整個資料夾刪掉的程式碼：在沙盒裡只碰得到工作資料夾，到外面跑一次算錯路徑就救不回來
+WIPE = re.compile(r"shutil\.rmtree|os\.removedirs|\brimraf\b|\brm(Sync)?\([^)]*recursive|Directory\.Delete|Remove-Item[^\n]*-r", re.I)
+HOST = re.compile(r"https?://([a-z0-9.-]+)", re.I)
 # 想藏東西的寫法：%變數%、$(...)、反引號、cmd 的 ^ 跳脫
 OBFUSCATION = re.compile(r"%[a-z_]+%|\$\(|`|\^.|\$env:|\$\{|\$[a-z_]+\b", re.I)
 SPLIT = re.compile(r"&&|\|\||[;&|\r\n]")
@@ -104,6 +116,20 @@ EDIT_TOOLS = re.compile(r"write|replace|edit|create|delete|move|rename|patch", r
 def _norm(cmd):
     """去掉引號與 cmd 的 ^ 跳脫，方便比對（例如 r"m" -r^f → rm -rf）。"""
     return re.sub(r"[\"'^]", "", cmd).lower()
+
+
+CHDIR = re.compile(r"^\s*(?:set-location|sl|cd|chdir|pushd)\s+(?:/d\s+|-(?:literal)?path\s+)?(\"[^\"]+\"|'[^']+'|[^\s;&|]+)\s*(?:;|&&|&|\r?\n)", re.I)
+
+
+def _start_dir(raw, cwd, roots):
+    """指令實際從哪個資料夾開始跑：模型常寫「Set-Location 資料夾; python x.py」，照 Cwd 找會找不到腳本，也就檢查不到內容。"""
+    m = CHDIR.match(raw)
+    if m:
+        p = Path(m[1].strip("\"'"))
+        p = p if p.is_absolute() else Path(cwd) / p if cwd else None
+        if p and _inside(p, roots):
+            return str(p)
+    return cwd
 
 
 def _program(segment):
@@ -199,6 +225,8 @@ def assess(tool, args, roots):
     if cwd and not _inside(cwd, roots):
         bump("block", f"只能在工作或專案資料夾裡執行（這次是 {cwd}）")
 
+    cwd = _start_dir(raw, cwd, roots)
+
     for pat, why in BLOCK_PATTERNS + SENSITIVE_PATHS + CONFIG_PATHS:
         if re.search(pat, norm):
             bump("block", why)
@@ -206,7 +234,7 @@ def assess(tool, args, roots):
     # 引號裡的路徑可能有空格（例如 "C:\...\lumina code test\..."）：先整段認出來，再看引號外面的
     quoted = re.compile(r"\"([a-z]:[\\/][^\"]*)\"|'([a-z]:[\\/][^']*)'", re.I)
     paths = [a or b for a, b in quoted.findall(raw)]
-    paths += [m.group(0) for m in re.finditer(r"[a-z]:[\\/][^\s\"'|&;<>]*", quoted.sub(" ", raw), re.I)]
+    paths += [m.group(0) for m in re.finditer(r"(?<![a-z])[a-z]:[\\/][^\s\"'|&;<>]*", quoted.sub(" ", raw), re.I)]
     for path in paths:
         if not _inside(path, roots):
             bump("strict", f"用到工作資料夾以外的路徑：{path}", warn=True)
@@ -278,3 +306,35 @@ def assess(tool, args, roots):
                                       "--output", "-o")) or "=" in r for r in rest):
             res["key"] = f"git {rest[0].lower()}"
     return res
+
+
+def wipes(a, command):
+    """這道指令（或它執行的腳本）會不會把整個資料夾刪掉。"""
+    return bool(WIPE.search(command + "\n" + (a.get("script") or "")))
+
+
+def plain(a, command, outside=False):
+    """assess() 的結果 → 給不懂程式的人看的幾句話：只說會發生什麼事，不說用了什麼語法。"""
+    text, out = command + "\n" + (a.get("script") or ""), []
+    warn = "\n".join(a["warnings"])
+    if "網路" in warn:
+        seen = HOST.findall(text)
+        hosts = list(dict.fromkeys(h.lower() for h in seen if not re.match(r"(127\.|localhost)", h, re.I)))
+        if hosts or not seen:                         # 網址全是本機的：不是上網，下面會說是開測試網站
+            out.append("會連上網路" + (f"：{'、'.join(hosts[:3])}" + ("…" if len(hosts) > 3 else "") if hosts else ""))
+    if re.search(r"\b(pip\d?|npm|winget|choco|scoop|yarn|pnpm)\s+(i|install|add)\b", text, re.I):
+        out.append("會下載並安裝軟體")
+    out += [f"會用到別的資料夾：{w.split('：', 1)[1]}" for w in a["warnings"] if "以外的路徑：" in w][:2]
+    if "上一層" in warn:
+        out.append("會用到上一層的資料夾")
+    if "會刪除檔案" in warn:
+        out.append("會刪除檔案")
+    if re.search(r"會寫入、(移動|搬移)", warn) and outside:
+        out.append("會新增、搬移或覆蓋檔案")
+    if re.search(r"playwright|selenium|puppeteer|chromium", text, re.I):
+        out.append("會開一個自動操作的瀏覽器")
+    if re.search(r"127\.0\.0\.1|localhost|http\.server|runserver|uvicorn|flask|vite|npm\s+(start|run\s+dev)", text, re.I):
+        out.append("會在這台電腦上開一個測試用的網站")
+    if a.get("script_path") and a.get("script") is None:
+        out.append(f"要執行的 {Path(a['script_path']).name} 讀不到內容，沒辦法先檢查")
+    return out or ["看不出需要離開工作資料夾的原因" if outside else "會在這台電腦上執行一段程式"]

@@ -114,10 +114,14 @@ del bridge.os.environ["LUMINA_WAIT"]
 bridge.CLIENT["name"] = "some-agent"
 check("不認得的助手：照最短的，名稱照它自己說的", (bridge.waits(), bridge.caller()), ((50, 50), "some-agent"))
 bridge.CLIENT["name"] = "claude-code"
+real_get, bridge.get = bridge.get, lambda *a, **k: {"sandbox": True}
+check("有沙盒：回答授權不用另外攔", any(t["annotations"]["destructiveHint"] for t in bridge.tools()), False)
+bridge.get = lambda *a, **k: 1 / 0
 notes = {t["name"]: t.pop("annotations") for t in bridge.tools()}
+bridge.get = real_get
 check("只有讀資料的工具標成唯讀", {k for k, v in notes.items() if v["readOnlyHint"]},
       {"lumina_result", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"})
-check("回答授權標成有風險", [k for k, v in notes.items() if v["destructiveHint"]], ["lumina_approve"])
+check("沒有沙盒或問不到：回答授權標成有風險", [k for k, v in notes.items() if v["destructiveHint"]], ["lumina_approve"])
 check("連線說明前 512 字講完重點", all(x in bridge.INSTRUCTIONS[:512] for x in ("lumina_ask", "lumina_result", "先問使用者", "不要重送")))
 import model_guide                       # noqa: E402
 fam = model_guide.family

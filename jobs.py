@@ -74,6 +74,7 @@ class Ops:
     permit = None        # permit(id, nonce, choice, reason) → 有沒有成功送出
     assess = None        # assess(command, work_dir) → {"level", "reasons", "warnings"}
     auto = None          # auto() → 使用者有沒有開自動模式
+    boxed = None         # boxed() → 沙盒確認過有作用
     run_check = None     # run_check(command, work_dir) → (過了沒, 輸出)
     snapshot = None      # snapshot(work_dir) → 檢查點編號
     changes = None       # changes(編號) → [{"path", "kind"}]
@@ -317,7 +318,8 @@ class Manager:
         job["_alive"] = True
         try:
             if job["accept"] and not job.get("accept_ok"):
-                if not self.ops.auto():
+                # 驗收指令是派工的助手自己寫的，有沙盒時不用再回頭問它；沒有沙盒的電腦照舊要使用者同意
+                if not self.ops.auto() and not (self.ops.boxed and self.ops.boxed()):
                     got = self._ask(job, "approval", f"驗收指令：{job['accept']}", ANSWER_WAIT, cwd=job["work_dir"],
                                     warnings=job.get("accept_warn") or [], note="每一輪做完，由程式在工作資料夾執行這個指令")
                     if not got or got["decision"] == "deny":
@@ -470,10 +472,11 @@ class Manager:
     def _permission(self, job, e):
         t0 = time.time()
         got = self._ask(job, "approval", str(e.get("command") or ""), max(10, (e.get("wait") or 600) - 20), cwd=e.get("cwd"),
-                        warnings=e.get("warnings") or [], can_all=bool(e.get("can_conv")))
+                        warnings=(e.get("plain") if e.get("outside") else e.get("warnings")) or [], can_all=bool(e.get("can_conv")),
+                        outside=bool(e.get("outside")), why=e.get("summary") or "", script=e.get("script") or "")
         if got:
             choice = {"allow": "once", "allow_all": "conv" if e.get("can_conv") else "once"}.get(got["decision"], "deny")
-            reason = got.get("reason") or ("使用者拒絕" if choice == "deny" else "")
+            reason = got.get("reason") or ("派工的人或使用者拒絕" if choice == "deny" else "")
         else:
             choice, reason = "deny", "使用者取消了這件工作" if job.get("cancel") else "沒有在時間內得到使用者同意"
         self.ops.permit(e.get("id"), e.get("nonce"), choice, reason)
@@ -523,6 +526,13 @@ def report(job, detail="brief"):
             return (f"Lumina 需要回答才能繼續：\n{r['text']}\n\n你確定知道答案就直接回答，不確定就問使用者。"
                     f"用 lumina_reply（job_id={jid}、request_id={r['id']}、answer=…）。")
         warn = "；".join(r.get("warnings") or [])
+        if r.get("outside"):
+            return (f"等待授權：Lumina 想離開沙盒執行\n{r['text']}\n（位置：{r.get('cwd')}）\n" + (f"它的說明：{r['why']}\n" if r.get("why") else "")
+                    + f"程式判斷：{warn}\n" + (f"腳本內容（開頭）：\n{r['script'][:1500]}\n" if r.get("script") else "")
+                    + "由你決定，不用每次問使用者：使用者交辦的事本來就需要、而且只影響這件工作（連網查資料、裝進專案的套件、開本機網站或瀏覽器測試）→ allow，"
+                    "後面還會一直用到就 allow_all。和交辦無關、說明和內容對不上 → deny 並寫原因。"
+                    "會改到別的資料夾、把使用者的資料送出去、安裝到整台電腦、或你看不懂 → 先問使用者。"
+                    f"用 lumina_approve（job_id={jid}、request_id={r['id']}）。")
         return (f"等待授權：Lumina 想執行\n{r['text']}\n（位置：{r.get('cwd')}" + (f"；{r['note']}" if r.get("note") else "")
                 + (f"；注意：{warn}" if warn else "") + "）\n"
                 f"請先問使用者，再用 lumina_approve（job_id={jid}、request_id={r['id']}）回答 allow／allow_all／deny。不要自己替使用者決定。")

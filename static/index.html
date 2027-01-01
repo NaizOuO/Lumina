@@ -657,7 +657,7 @@ body.resizing{cursor:col-resize;user-select:none}
       <div class="srow"><b>送出訊息</b><span class="sp"></span>
         <span class="seg" data-key="send_key"><button data-v="enter">Enter 送出</button><button data-v="ctrl_enter">Ctrl+Enter 送出</button></span></div>
       <div class="srow"><b>自動模式（不再詢問）</b><span class="sp"></span><input type="checkbox" data-key="auto_approve"></div>
-      <p class="note warn">刪除檔案、安裝軟體、連網都會直接執行。</p>
+      <p class="note warn">連網、安裝軟體、用到工作資料夾以外的檔案，都會直接執行。</p>
       <div class="srow"><b>需要確認時響提示音</b><span class="sp"></span><input type="checkbox" data-key="chime"></div>
       <div class="srow"><b>新對話的預設模型</b><span class="sp"></span><select data-key="default_model" id="defModel"></select></div>
       <div class="srow"><b>本地模型伺服器</b><span class="sp"></span><input data-key="local_url" class="sinput" style="width:260px"></div>
@@ -3000,17 +3000,16 @@ function openPermDock(){
   if (!item){ dock.hidden = true; dock.innerHTML = ""; return; }
   const {a, ev, st} = item;
   const opts = [["once", "允許這一次"]];
-  if (ev.can_conv) opts.push(["conv", `這段對話都允許「${ev.program}」`]);
+  if (ev.can_conv) opts.push(["conv", ev.outside ? "這段對話都允許" : `這段對話都允許「${ev.program}」`]);
   if (ev.key) opts.push(["always", `永遠允許「${ev.key}」`]);
   opts.push(["deny", "拒絕"]);
   dock.hidden = false;
   dock.className = ev.level === "strict" ? "strict" : "";
-  dock.innerHTML = `<div class="ph">⌨ 要執行這個指令嗎？${ev.level === "strict" ? "<span class=\"warnchip\">風險較高</span>" : ""}<span class="sp"></span><span class="meta pleft"></span><button class="pmore" title="還在想或查資料">＋5 分鐘</button></div>
-    <pre class="pcode pcmd"></pre>
-    <div class="meta">位置：<span class="pcwd"></span></div>
-    ${ev.summary ? "<div class=\"meta\">模型的說明（不一定準確）：<span class=\"psum\"></span></div>" : ""}
-    ${ev.warnings.length ? `<ul class="pwarn">${ev.warnings.map(w => `<li>⚠ ${escapeHtml(w)}</li>`).join("")}</ul>` : ""}
-    ${ev.script ? `<details><summary>要執行的腳本內容</summary><pre class="pcode pscript"></pre></details>` : ""}
+  dock.innerHTML = `<div class="ph">要讓它這樣做嗎？<span class="sp"></span><span class="meta pleft"></span><button class="pmore" title="還在想或查資料">＋5 分鐘</button></div>
+    ${ev.summary ? "<div>它的說明：<span class=\"psum\"></span></div>" : ""}
+    <ul class="pwarn">${(ev.plain || ev.warnings).map(w => `<li>${escapeHtml(w)}</li>`).join("")}</ul>
+    <details><summary>看指令</summary><pre class="pcode pcmd"></pre><div class="meta">位置：<span class="pcwd"></span></div>
+      ${ev.script ? `<pre class="pcode pscript"></pre>` : ""}</details>
     <div class="popts">${opts.map(([c, t], i) => `<button data-c="${c}"${c === "once" ? ' class="primary"' : ""}><kbd>${i + 1}</kbd> ${escapeHtml(t)}</button>`).join("")}</div>
     <input class="preason" placeholder="拒絕的原因（可以不填）">`;
   dock.querySelector(".pcmd").textContent = ev.command;

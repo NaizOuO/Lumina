@@ -68,7 +68,7 @@ server.checkpoints.OBJECTS, server.checkpoints.SNAPS, server.checkpoints.INDEX =
 server.sync_skills = lambda *_: None
 server.write_transcript = lambda *_: None
 server.deep_model, server._versions = lambda: "deep-x", lambda: {"lumina": "t", "agy": "t"}
-AUTO = {"on": False}
+AUTO = {"on": False, "box": False}
 
 
 class Model:
@@ -102,6 +102,7 @@ class Fake(server.JobOps):
     stop = staticmethod(lambda rid: Model.stopped.append(rid))
     permit = staticmethod(lambda *a: Model.permits.append(a) or True)
     auto = staticmethod(lambda: AUTO["on"])
+    boxed = staticmethod(lambda: AUTO["box"])
 
 
 def fresh():
@@ -173,6 +174,16 @@ first = rid(j)
 bridge.t_approve({"job_id": j, "decision": "allow_all", "request_id": first})
 check("第二個不同的回答被拒絕", bool(error(bridge.t_approve, {"job_id": j, "decision": "deny", "request_id": first})))
 check("回答後拿得到結果", "授權後的答案" in result(j))
+check("沒有沙盒：要先問使用者", "請先問使用者" in r)
+def leave(body):
+    yield {"event": "permission", "id": "p2", "nonce": "S2", "command": "python get.py", "cwd": "X", "wait": 600, "can_conv": True, "outside": True,
+           "plain": ["會連上網路：arxiv.org"], "warnings": ["術語"], "summary": "下載論文", "script": "print(1)"}
+    return "出去過了"
+Model.script["離開題"] = [leave]
+j = ask(prompt="離開題"); r = result(j)
+check("離開沙盒由派工的助手決定", [x in r for x in ("由你決定", "會連上網路：arxiv.org", "下載論文", "print(1)", rid(j), "術語")], [True] * 5 + [False])
+bridge.t_approve({"job_id": j, "decision": "allow_all"}); result(j)
+check("允許整段", Model.permits.pop(), ("p2", "S2", "conv", ""))
 check("只送出第一個回答", Model.permits, [("p1", "SECRET", "conv", "")])
 
 # ---- 反問 ----
@@ -236,6 +247,10 @@ check("改驗收檔沒有用，修不好就回報失敗", "狀態：失敗" in r
 check("最多退回兩次", len([1 for b in Model.sent if b.get("conversation_id") == "c-作弊題"]), jobs.MAX_FIX)
 check("驗收檔內容還是原本的", (W / "check.py").read_text(encoding="utf-8"), CHECK)
 AUTO["on"] = False
+AUTO["box"] = True
+Model.script["有沙盒"] = [write(2)]
+check("有沙盒時，驗收指令不用再問一次", "驗收：通過" in result(ask(prompt="有沙盒", work_dir=str(W), accept=CMD), 20))
+AUTO["box"] = False
 Model.script["不同意"] = ["不該跑到"]
 j = ask(prompt="不同意", work_dir=str(W), accept=CMD); result(j)
 bridge.t_approve({"job_id": j, "decision": "deny", "reason": "先不要"})
