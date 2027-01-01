@@ -58,6 +58,7 @@ def until(fn, sec=8):
 tmp = tempfile.TemporaryDirectory(prefix="lumina_job_")
 T = Path(tmp.name).resolve()
 _check_dir = server.check_work_dir
+server.agy_installed = lambda: True          # 測試不需要真的裝 Antigravity
 server.check_work_dir = lambda p: '' if T in Path(p).resolve().parents and Path(p).is_dir() else _check_dir(p)       # 暫存區平常不能當工作資料夾，測試例外；不要建在使用者資料夾
 server.PROJECTS = recipes.PROJECTS = T / "projects"
 server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR = T / "code", T / "history", T / "uploads", T / "setting"

@@ -215,6 +215,8 @@ dest = T / "inst" / "Lumina"
 (T / "inst" / "Lumina.installing").mkdir(parents=True)                       # 上次做到一半
 (T / "inst" / "Lumina.installing" / "junk").write_text("x")
 r = install(z, dest)
+if r.returncode or not dest.is_dir():
+    sys.exit("一行安裝失敗：\n" + (r.stdout + r.stderr).decode("utf-8", "replace"))
 check("安裝完成", (r.returncode, sorted(p.name for p in dest.iterdir()), (T / "inst" / "Lumina.installing").exists()), (0, ["server.py", "static", "tools", "version.py"], False))
 (dest / "server.py").unlink()
 (dest / "data").mkdir()
