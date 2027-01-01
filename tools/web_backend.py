@@ -208,7 +208,7 @@ class Tools:
             pass
         s = buf.getvalue().strip()
         if "LUMINA_NEED_COMPONENT" in s:
-            raise ToolFail("讀 PDF 的元件還沒下載，請使用者到設定 → 元件下載")
+            raise ToolFail("讀 PDF 的元件還沒下載，請使用者到設定 → 資料下載")
         return s
 
     def t_read(self, a):

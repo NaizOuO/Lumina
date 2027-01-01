@@ -1416,7 +1416,7 @@ def web_run(path, d):
     if path == "current":
         i = WEB.data["current"]
         if not web_on():
-            return {"error": "網頁版在設定裡關掉了。要用請到 ⚙ 設定 → 帳號與模型 打開。"}
+            return {"error": "網頁版在設定裡關掉了。要用請到 設定 → 帳號與模型 打開。"}
         if WEB.multi() and run:
             pin = run.get("account")
             try:

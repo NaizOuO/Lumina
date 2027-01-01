@@ -555,7 +555,7 @@ def t_pdf(name, a):
     extra = [] if name == "pdf_info" else [str(a.get("query") if name == "pdf_find" else a.get("pages", ""))]
     out = call_lumina(fn, str(f), *extra)
     if "LUMINA_NEED_COMPONENT" in out:
-        raise ToolError("讀 PDF 的元件（PDFium）還沒下載。請告訴使用者：到「⚙ 設定 → 元件」下載後再問一次。不要改成直接讀整本檔案。")
+        raise ToolError("讀 PDF 的元件（PDFium）還沒下載。請告訴使用者：到「設定 → 資料」下載後再問一次。不要改成直接讀整本檔案。")
     if name == "pdf_page":
         out += "\n（提醒：抄寫題目、公式、數字以這些圖片為準，一定要打開來看。）"
     return out
