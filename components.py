@@ -34,7 +34,7 @@ PARALLEL_MIN = 8 * 1024 * 1024
 COMPONENTS = {
     "typst": {
         "name": "Typst（PDF 排版）",
-        "purpose": "把 AI 寫好的講義、報告、簡報排版成 PDF（數學公式、圖表、中文都支援）",
+        "purpose": "把講義、報告、簡報排版成 PDF",
         "version": "0.15.1",
         "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip",
         "sha256": "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736",
@@ -48,7 +48,7 @@ COMPONENTS = {
     # 內建工具 lumina 讀 PDF 用（搜尋、取文字、把頁面畫成圖片）。選發布超過兩週的版本，不追最新
     "pdfium": {
         "name": "PDFium（讀取 PDF）",
-        "purpose": "讓 AI 搜尋課本、取出指定頁的文字、把頁面轉成圖片看公式與圖表（Chrome 也是用它顯示 PDF）",
+        "purpose": "讀取和搜尋 PDF",
         "version": "5.13.0",
         "url": "https://files.pythonhosted.org/packages/5d/99/a37b6b902457569468ed5908c94e56cb6c4032541f02cf89f723d42a9148/"
                "pypdfium2-5.13.0-py3-none-win_amd64.whl",
@@ -63,7 +63,7 @@ COMPONENTS = {
     # 本地模型（Ollama／LM Studio）用：Google 官方的 Antigravity SDK，連同它需要的套件一起裝進元件資料夾
     "agsdk": {
         "name": "Antigravity SDK（本地模型）",
-        "purpose": "讓 Lumina 用你電腦上的模型（Ollama、LM Studio，例如 Qwen3）回答和寫程式，不用網路、不用額度",
+        "purpose": "使用 Ollama、LM Studio 的模型",
         "version": "0.1.22",
         "pip": "google-antigravity==0.1.22",
         "size_text": "下載約 90 MB，安裝後約 250 MB",
@@ -75,7 +75,7 @@ COMPONENTS = {
     # 有 NVIDIA 顯示卡用顯示卡版＋turbo 模型（一次辨識約 0.2 秒），沒有就用處理器版＋輕量模型
     "voice": {
         "name": "Whisper 語音辨識（離線）",
-        "purpose": "按輸入框的麥克風說話，邊講邊出字；在你自己的電腦上辨識，聲音不會上傳",
+        "purpose": "語音輸入，在這台電腦上辨識",
         "version": "whisper.cpp b5130",
         "size_text": "有 NVIDIA 顯示卡：下載約 1.2 GB；沒有：約 270 MB",
         "license": "MIT",

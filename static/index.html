@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-lang="zh">
 <head>
 <meta charset="utf-8">
+<script src="/i18n.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumina</title>
 <link rel="icon" type="image/png" href="/icon.png">
@@ -305,7 +306,7 @@ dialog.big[open]{display:flex;flex-direction:column;width:min(920px,94vw);height
 #memEdit{width:100%;height:100%;min-height:50vh;font-family:Consolas,"Microsoft JhengHei",monospace;font-size:13.5px}
 /* 設定面板 */
 #sdlg{width:min(760px,94vw);height:min(620px,88vh)}
-.sgrid{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px;flex:1;min-height:0}
+.sgrid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;flex:1;min-height:0}
 #sdlg section{display:none;padding:0 2px 12px}
 #sdlg section.on{display:block}
 #sdlg h4{margin:20px 0 4px;padding-top:12px;border-top:1px solid var(--border);font-size:12.5px;font-weight:600;color:var(--muted)}
@@ -727,7 +728,6 @@ body.resizing{cursor:col-resize;user-select:none}
     </section>
     <section data-title="執行權限">
       <div class="srow"><b>自動模式（不再詢問）</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="auto_approve"><i></i></label></div>
-      <p class="note warn">連網、安裝軟體、用到工作資料夾以外的檔案，都會直接執行。</p>
       <div id="permBox"></div>
     </section>
     <section data-title="帳號與模型">
@@ -754,7 +754,6 @@ body.resizing{cursor:col-resize;user-select:none}
       <div class="srow"><b>匯出目前對話</b><span class="sp"></span><button id="exportBtn">匯出成 Markdown</button></div>
       <div class="srow"><b>備份全部資料</b><span class="sp"></span><button id="backupBtn">建立備份</button></div>
       <div class="srow"><b>匯入備份</b><span class="sp"></span><button id="importBtn">選擇備份檔</button><input type="file" id="importFile" accept=".zip" hidden></div>
-      <p class="note">不會覆蓋已經有的資料。</p>
       <div class="srow"><b>打開資料夾</b><span class="sp"></span><button data-folder="output">輸出</button><button data-folder="setting">設定</button><button data-folder="data">資料</button><button data-folder="agy">agy 暫存</button></div>
       <h4>元件</h4>
       <div id="compList"></div>
@@ -780,7 +779,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="updlg">
   <h3 style="margin-top:0" id="updTitle">有新版本</h3>
   <div id="updBody" class="bubble" style="max-height:45vh;overflow:auto"></div>
-  <p class="meta">對話、專案和設定不會動到。更新完會自動重新啟動。</p>
+  <p class="meta">更新完會自動重新啟動。</p>
   <div class="r"><button id="updLater">稍後</button><button id="updGo">更新</button></div>
 </dialog>
 <dialog id="udlg">
@@ -789,6 +788,7 @@ body.resizing{cursor:col-resize;user-select:none}
   <div class="r"><button id="uRefresh">重新整理</button><button id="uClose">關閉</button></div>
 </dialog>
 <script>
+window.LOC = window.LOC || "zh-TW"; window.LANG = window.LANG || "zh"; window.T = window.T || (s => s);      // i18n.js 沒載到時照中文
 const $ = s => document.querySelector(s);
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch{ return d; } },
@@ -904,7 +904,7 @@ function fillUserBubble(b, text, files){
 // 訊息時間（設定可以關閉）：今天只顯示時分，其他天加上日期
 function fmtTime(t){
   const d = new Date(t * 1000), now = new Date();
-  const hm = d.toLocaleTimeString("zh-TW", {hour:"2-digit", minute:"2-digit", hour12:false});
+  const hm = d.toLocaleTimeString(LOC, {hour:"2-digit", minute:"2-digit", hour12:false});
   return d.toDateString() === now.toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
 function timeTag(t){
@@ -912,7 +912,7 @@ function timeTag(t){
 }
 function convHeader(created){
   const d = document.createElement("div"); d.className = "convtime";
-  d.textContent = "對話建立於 " + new Date(created * 1000).toLocaleString("zh-TW", {year:"numeric", month:"numeric", day:"numeric", weekday:"short", hour:"2-digit", minute:"2-digit", hour12:false});
+  d.textContent = "對話建立於 " + new Date(created * 1000).toLocaleString(LOC, {year:"numeric", month:"numeric", day:"numeric", weekday:"short", hour:"2-digit", minute:"2-digit", hour12:false});
   $("#list").prepend(d);
 }
 function addUser(text, files, t){
@@ -1344,7 +1344,7 @@ $("#attach").onclick = () => $("#fileIn").click();
     rec = null;
   }
   async function askInstall(info){
-    if (!confirm(`語音輸入要先下載「${info.name}」\n\n用途：${info.purpose}\n大小：${info.size_text}\n授權：${info.license}\n來源：${info.source}\n\n只需要下載一次。要下載嗎？`)) return false;
+    if (!confirm(`語音輸入要先下載「${info.name}」\n\n用途：${info.purpose}\n大小：${info.size_text}\n授權：${info.license}\n來源：${info.source}\n\n要下載嗎？`)) return false;
     btn.classList.add("busy");
     const r = await installComponent("voice", p => {
       $("#hint").textContent = `${p.msg || "下載中"}　${p.total > 1 ? fmtMB(p.done) + " / " + fmtMB(p.total) : ""}`;
@@ -1495,8 +1495,8 @@ $("#send").onclick = send;
   Object.defineProperty(ta, "value", {get(){ return proto.get.call(ta); },
     set(v){ proto.set.call(ta, v); fromMd(v); if (v) caretTo(ed.lastElementChild, true); }});
   Object.defineProperty(ta, "placeholder", {get(){ return phProto.get.call(ta); },
-    set(v){ phProto.set.call(ta, v); ed.dataset.ph = v; }});
-  ed.dataset.ph = ta.placeholder;
+    set(v){ phProto.set.call(ta, v); ed.dataset.ph = T(v); }});
+  ed.dataset.ph = T(ta.placeholder);
   ta.focus = () => ed.focus();
 
   // ---- 游標
@@ -1833,7 +1833,7 @@ function poolsOf(id){
 const pct = f => Math.round((f ?? 0) * 100);
 // 存下來的舊數值：重置時間已經過了，那一格就當作已經恢復
 const leftOf = b => b.reset_time && new Date(b.reset_time) < Date.now() ? 1 : (b.remaining_fraction ?? 1);
-const localTime = s => new Date(s).toLocaleString("zh-TW", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:false});
+const localTime = s => new Date(s).toLocaleString(LOC, {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:false});
 async function refreshUsage(){
   if (!usage){                       // 先用上次存下來的數值，查詢 agy 要等十幾秒
     try { const c = await (await fetch("/api/usage?cached=1")).json(); if (c.groups && !usage){ usage = c; paintUsage(); } } catch {}
@@ -1855,7 +1855,7 @@ function paintUsage(){
   const pools = poolsOf(currentModel());
   if (onWeb() && curSlot()){
     const s = curSlot(), l = slotLeft(s), w = s.usage.week == null ? null : Math.round(100 - s.usage.week);
-    chip.innerHTML = `<span class="ulabel">副帳 ${s.slot}${l == null ? "" : ` · 5 小時剩 ${l}%`}${w == null ? "" : ` · 每週剩 ${w}%`}</span>`; chip.title = "左下角可以看全部帳號"; return;
+    chip.innerHTML = `<span class="ulabel">副帳 ${s.slot}${l == null ? "" : ` · 5 小時剩 ${l}%`}${w == null ? "" : ` · 每週剩 ${w}%`}</span>`; chip.title = ""; return;
   }
   if (!pools.length){ chip.innerHTML = `<span class="ulabel">${currentModel().startsWith("local:") ? "本地 · 不計額度" : "用量"}</span>`; chip.title = ""; return; }
   const rows = [];
@@ -2214,7 +2214,7 @@ function paintMemory(p){
   if (p.memory_limit) memLimit = p.memory_limit;
   $("#pmem").value = p.memory || "";
   $("#pmemAuto").checked = p.memory_auto !== false;
-  $("#pmemInfo").textContent = p.memory_updated ? "· 上次更新：" + new Date(p.memory_updated * 1000).toLocaleString("zh-TW", {hour12:false}) : "";
+  $("#pmemInfo").textContent = p.memory_updated ? "· 上次更新：" + new Date(p.memory_updated * 1000).toLocaleString(LOC, {hour12:false}) : "";
   paintMemCount();
   if (p.transcripts !== undefined)
     $("#ptrans").textContent = p.transcripts ? `過去的對話 ${p.transcripts} 段` : "";
@@ -2250,7 +2250,7 @@ async function checkUpdate(force){
   // 左上角版本號：有新版時變橘色並顯示「目前 → 最新」
   $("#verBadge").classList.toggle("new", !!updInfo.available);
   $("#verBadge").textContent = updInfo.available ? `v${updInfo.current} → v${updInfo.latest}` : `v${updInfo.current}`;
-  $("#verBadge").title = updInfo.available ? "有新版本，點這裡更新" : "檢查更新";
+  $("#verBadge").title = updInfo.available ? "更新到新版本" : "檢查更新";
   $("#sUpdText").textContent = updInfo.available ? `有新版本 v${updInfo.latest}` : updInfo.error ? "連不上 GitHub，請確認網路後再試" : `目前已經是最新版（v${updInfo.current}）`;
   $("#sVersion").textContent = `Lumina v${updInfo.current}`;
   if (force){
@@ -2392,7 +2392,7 @@ function emptyState(){
 function homeHtml(){
   const h = new Date().getHours();
   const hello = h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
-  const day = new Date().toLocaleDateString("zh-TW", {month:"long", day:"numeric", weekday:"long"});
+  const day = new Date().toLocaleDateString(LOC, {month:"long", day:"numeric", weekday:"long"});
   return `<div id="empty" class="home">
     <img class="logo" src="/icon.png" alt="">
     <h1>${hello}，今天想研究什麼？</h1>
@@ -2496,7 +2496,7 @@ function paintAcct(){
   const b = $("#acctBtn"); b.innerHTML = "";
   const m = mainAcct(), s = onWeb() ? curSlot() : null, a = s || m, left = s ? slotLeft(s) : agyLeft("5h");
   b.appendChild(avatar(a, left, 38));
-  const w = el("span", "who"); w.appendChild(el("b", "", a.name || a.email || "尚未登入"));
+  const w = el("span", "who"); w.appendChild(el("b", "", a.name || a.email || T("尚未登入")));
   w.appendChild(el("small", "", (s ? `副帳 ${s.slot}` : "Antigravity") + (left == null ? "" : ` · 剩 ${left}%`))); b.appendChild(w);
   const pile = el("span", "pile");
   for (const x of (web && web.on ? web.slots : []).filter(x => !x.empty && x !== s)) pile.appendChild(avatar({...x, dim: !!x.limited_until || x.state !== "ok"}, null, 24, true));
@@ -2516,7 +2516,7 @@ function paintPop(){
   const btn = (t, fn, cls) => { const x = el("button", cls || "", t); x.onclick = e => { e.stopPropagation(); fn(); }; return x; };
   const h = el("header"), g = el("div", "grow");
   h.appendChild(avatar(m, agyLeft("5h"), 58));
-  g.appendChild(el("div", "em", "主帳，Antigravity")); g.appendChild(el("div", "nm", m.name || "尚未登入")); if (m.email) g.appendChild(el("div", "em", m.email));
+  g.appendChild(el("div", "em", "主帳，Antigravity")); g.appendChild(el("div", "nm", m.name || T("尚未登入"))); if (m.email) g.appendChild(el("div", "em", m.email));
   if (m.email) g.appendChild(leftText(agyLeft("5h"), agyLeft("weekly")));
   h.appendChild(g); h.appendChild(btn(m.email ? "換帳號" : "登入", () => $("#agySwitch").click())); p.appendChild(h);
   if (web && !web.on) return;
@@ -2526,7 +2526,7 @@ function paintPop(){
   for (const s of (web ? web.slots : []).filter(x => !x.empty)){
     const row = el("div", "slot"), x = el("div", "grow"), left = s.empty ? null : slotLeft(s), bad = !s.empty && (s.limited_until || s.state !== "ok");
     row.appendChild(avatar({...s, dim:bad}, left, 42));
-    x.appendChild(el("div", "nm", s.empty ? `副帳 ${s.slot}` : s.name || s.email.split("@")[0]));
+    x.appendChild(el("div", "nm", s.name || s.email.split("@")[0]));
     if (!s.empty && s.state !== "ok") x.appendChild(el("div", "em", s.state === "verify" ? "Google 要求驗證，請打開 Chrome 完成" : "已登出，請重新登入"));
     else if (s.limited_until) x.appendChild(el("div", "em", `${localTime(s.limited_until * 1000)} 恢復`));
     else if (!s.empty) x.appendChild(leftText(left, s.usage.week == null ? null : Math.max(0, Math.round(100 - s.usage.week))));
@@ -2736,7 +2736,7 @@ async function paintTidy(){
   sum();
   act.querySelector("#tMove").onclick = async () => {
     const x = await post("/api/tidy/move", {ids:checks.filter(c => c.checked).map(c => c._id)});
-    toast(`已移走 ${x.count || 0} 段，30 天內可以復原`); if (convId && checks.some(c => c.checked && c._id === convId)) newConv();
+    toast(`已移走 ${x.count || 0} 段`); if (convId && checks.some(c => c.checked && c._id === convId)) newConv();
     loadHistory(); paintTidy();
   };
   if (r.trash.length){
@@ -2750,7 +2750,7 @@ async function paintTidy(){
     }
   }
   const L = r.left, total = L.agy.size + L.images.size;
-  box.append(el(`<h4>殘留檔案</h4>`), el(`<p class="note">對話已經刪掉、agy 還留著的資料：${L.agy.count} 份，${fmtMB(L.agy.size)}。<br>30 天前的 PDF 頁面圖（需要時會重新產生）：${L.images.count} 張，${fmtMB(L.images.size)}。</p>`));
+  box.append(el(`<h4>殘留檔案</h4>`), el(`<p class="note">對話已經刪掉、agy 還留著的資料：${L.agy.count} 份，${fmtMB(L.agy.size)}。<br>30 天前的 PDF 頁面圖：${L.images.count} 張，${fmtMB(L.images.size)}。</p>`));
   const c = el(`<div class="tacts"><button id="tClean">清掉 ${fmtMB(total)}</button><label><input type="checkbox" id="tAuto"> 每週自動清</label></div>`); box.append(c);
   c.querySelector("#tClean").disabled = !total;
   c.querySelector("#tClean").onclick = async e => {
@@ -2951,7 +2951,7 @@ async function paintComponents(){
     row.querySelector(".cancel").onclick = () => post("/api/components/cancel", {id});
     act.onclick = async () => {
       if (c.installed){
-        if (!confirm(`移除 ${c.name}？之後要用時會再詢問下載。`)) return;
+        if (!confirm(`移除 ${c.name}？`)) return;
         await post("/api/components/remove", {id}); return paintComponents();
       }
       act.disabled = true; prog.hidden = false;
@@ -2971,8 +2971,7 @@ function showComponentCard(a, ev){
   card.innerHTML = `<div class="ph">📦 需要下載元件</div>
     <p>${ev.files.length ? `要把 <b class="fname"></b> 轉成 PDF，` : ev.id === "agsdk" ? "要用本地模型回答，" : "AI 想讀取 PDF（搜尋、取出文字、看頁面），"}需要先下載 <b>${escapeHtml(info.name)}</b>。</p>
     <ul><li>用途：${escapeHtml(info.purpose)}</li><li>大小：${escapeHtml(info.size_text)}</li>
-      <li>授權：${escapeHtml(info.license)}（免費、開源）</li><li>來源：${escapeHtml(info.source || "官方發布")}${ev.id === "agsdk" ? "，固定版本" : "，下載後會核對檢查碼"}</li>
-      <li>只需要下載一次；之後可以在「設定 → 資料」移除</li></ul>
+      <li>授權：${escapeHtml(info.license)}</li><li>來源：${escapeHtml(info.source || "官方發布")}</li></ul>
     <div class="pbtns"><button class="primary allow">允許下載</button><button class="deny">這次不要</button></div>
     <div class="pprog" hidden><div class="bar"><i></i></div><span class="ptxt">連線中…</span><button class="cancel">取消</button></div>`;
   if (ev.files.length) card.querySelector(".fname").textContent = names;
@@ -2991,7 +2990,7 @@ function showComponentCard(a, ev){
     if (!r.ok){ txt.textContent = r.message; card.querySelector(".pbtns").hidden = false; card.querySelector(".allow").textContent = "再試一次"; return; }
     bar.style.width = "100%";
     if (!ev.files.length){          // 讀 PDF 的元件：裝好後請使用者重新回答
-      card.innerHTML = `<div class="ph">✔ 已安裝 ${escapeHtml(info.name)}</div><p class="meta">按這則回答下方的「↻ 重新回答」，${ev.id === "agsdk" ? "就會改用本地模型回答" : "AI 就能用它讀 PDF 了"}。</p>`;
+      card.innerHTML = `<div class="ph">✔ 已安裝 ${escapeHtml(info.name)}</div><p class="meta">按這則回答下方的「↻ 重新回答」。</p>`;
       return;
     }
     txt.textContent = "安裝完成，正在產生 PDF…";
@@ -3210,6 +3209,7 @@ function savePrefs(){
     try { savedPrefs = await post("/api/settings", prefs); } catch { $("#sStatus").textContent = "⚠ 沒有存到，Lumina 沒有回應"; return; }
     if (!saveTimer) prefs = {...savedPrefs};
     $("#sStatus").textContent = "已儲存"; clearTimeout(savePrefs.t); savePrefs.t = setTimeout(() => $("#sStatus").textContent = "", 1500);
+    if (was.lang !== savedPrefs.lang){ sessionStorage.setItem("openPrefs", "1"); location.reload(); return; }      // 換語言：整頁重畫最乾淨
     checkQuota(true);
     if (was.on !== savedPrefs.web_on || was.multi !== savedPrefs.web_multi){ await loadWeb(); paintWebMine(); loadModels(false, true); }
   }, 350);
@@ -3272,7 +3272,7 @@ async function paintPerms(){
     d.innerHTML = `<summary class="note">最近的指令紀錄（${p.log.length}）</summary><div class="plog"></div>`;
     for (const e of p.log){
       const r = document.createElement("div");
-      r.textContent = `${new Date(e.t * 1000).toLocaleString("zh-TW", {hour12:false})}　${label[e.decision] || e.decision}　${e.command || e.tool}${e.note ? "（" + e.note + "）" : ""}`;
+      r.textContent = `${new Date(e.t * 1000).toLocaleString(LOC, {hour12:false})}　${label[e.decision] || e.decision}　${e.command || e.tool}${e.note ? "（" + e.note + "）" : ""}`;
       d.querySelector(".plog").appendChild(r);
     }
     box.appendChild(d);
@@ -3417,6 +3417,7 @@ loadModels(false, true).then(() => { refreshUsage(); loadModels(true); });
 paintAcct(); loadWeb(); loadWho();
 loadProjects().then(() => { if (!convId && $("#empty")) { $("#list").innerHTML = emptyState(); fillHome(); } });
 setArea(area, true); checkShortcut(); $("#input").focus();
+if (sessionStorage.getItem("openPrefs")){ sessionStorage.removeItem("openPrefs"); openPrefs(); }
 </script>
 <script>
 /* ---------- 圖片、PDF 預覽：點縮圖、生圖、PDF 連結就在介面上打開，不用跳出新分頁 ---------- */

@@ -63,8 +63,13 @@ if sys.stderr is None or sys.stdout is None:
     _log = open(DATA / "server.log", "a", encoding="utf-8", buffering=1)
     sys.stderr = sys.stdout = _log
 
+LANGS = {"zh": ("zh-Hant", "繁體中文"), "en": ("en", "英文（English）"), "ja": ("ja", "日文（日本語）")}      # 介面語言 → HTML 的代碼、提示詞裡的說法
+DEFAULT_INSTRUCTIONS = {       # 換介面語言時，使用者沒改過的預設指示跟著換
+    "zh": "請用繁體中文回答。數學式請用 LaTeX（行內 $...$，獨立式 $$...$$）。",
+    "en": "Answer in English. Write math in LaTeX (inline $...$, display $$...$$).",
+    "ja": "日本語で答えてください。数式は LaTeX で書いてください（文中は $...$、独立した式は $$...$$）。"}
 DEFAULT_SETTINGS = {
-    "instructions": "請用繁體中文回答。數學式請用 LaTeX（行內 $...$，獨立式 $$...$$）。",
+    "instructions": DEFAULT_INSTRUCTIONS["zh"],
     "shortcut_prompt": True,      # 第一次開啟時詢問要不要建立桌面捷徑；回答過就不再問
     # 背景（設計參考 Naiz Studio）：圖片放在 setting/images
     "bg_random": True,            # 每次開啟隨機挑一張（內建背景＋使用者的圖）；關掉就固定用 bg_image
@@ -1550,7 +1555,7 @@ def voice_server():
         port = sk.getsockname()[1]
     threads = max(1, min(8, (os.cpu_count() or 4) - 2))
     args = [str(base / info["server"]), "-m", info["model"], "--host", "127.0.0.1", "--port", str(port),
-            "-l", "zh", "-nt", "-t", str(threads)] + ([] if info.get("gpu") else ["-ac", "768"])
+            "-l", load_settings().get("lang") or "zh", "-nt", "-t", str(threads)] + ([] if info.get("gpu") else ["-ac", "768"])
     pidf = base / ".pid"                          # 上次 Lumina 被直接關掉時留下的辨識程式：先結束，不要佔著顯示卡
     try:
         pid = str(int(pidf.read_text().strip()))
@@ -1588,7 +1593,7 @@ def transcribe(pcm16):
         with wave.open(buf, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(pcm16[-30 * 32000:])
         bd = uuid.uuid4().hex
-        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{VOICE_PROMPT}\r\n"
+        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n{VOICE_PROMPT if ui_lang() is LANGS['zh'] else ''}\r\n"
                 f"--{bd}\r\nContent-Disposition: form-data; name=\"temperature\"\r\n\r\n0.0\r\n"
                 f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n"
                 "Content-Type: audio/wav\r\n\r\n").encode() + buf.getvalue() + f"\r\n--{bd}--\r\n".encode()
@@ -1596,6 +1601,8 @@ def transcribe(pcm16):
                                      {"Content-Type": f"multipart/form-data; boundary={bd}"})
         with urllib.request.urlopen(req, timeout=60) as r:
             text = json.loads(r.read()).get("text", "")
+    if load_settings().get("lang") in ("en", "ja"):
+        return re.sub(r"\s*\n\s*", " ", text).strip()
     text = to_traditional(re.sub(r"\s*\n\s*", "", text).strip())
     text = re.sub(r"(?<=[一-鿿]),\s*", "，", text)          # 中文之間的半形標點換成全形
     text = re.sub(r"(?<=[一-鿿])\?", "？", re.sub(r"(?<=[一-鿿])!", "！", text))
@@ -1702,6 +1709,10 @@ def load_settings():
     if s.get("default_model"):           # 預設模型已下架：改成替代模型（用已經抓到的清單，不在這裡呼叫 agy）
         s["default_model"] = replacement_model(s["default_model"], available_ids(fetch=False))
     return s
+
+
+def ui_lang():
+    return LANGS.get(load_settings().get("lang"), LANGS["zh"])
 
 
 USAGE_CACHE = DATA / "usage_cache.json"     # 上次查到的用量：開頁面時先顯示，背景查到新的再換掉
@@ -2334,7 +2345,8 @@ COMPRESS_PROMPT = """下面是專案「{name}」的記憶，目前 {length} 字�
 
 
 def run_agy_text(prompt, name, model=None, retried=False):
-    """用記憶模型跑一次 agy，回傳文字結果（失敗時丟出 RuntimeError）。"""
+    """用記憶模型跑一次 agy，回傳文字結果（失敗時丟出 RuntimeError）。標題、記憶、下一句的語言跟著介面。"""
+    prompt = prompt.replace("繁體中文", ui_lang()[1]) if not retried else prompt
     original, long = prompt, len(prompt) > MAX_ARG
     if long:      # 內容太長：存成檔案讓模型讀
         f = WORK / f"{name}.md"
@@ -2744,6 +2756,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def send_bytes(self, data, ctype):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def send_file(self, path, ctype=None):
         import mimetypes
         data = Path(path).read_bytes()
@@ -2791,9 +2811,13 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         if u.path in ("/", "/index.html"):
-            return self.send_file(STATIC / "index.html", "text/html; charset=utf-8")
+            lang = load_settings().get("lang")
+            page = (STATIC / "index.html").read_bytes()
+            if lang in LANGS and lang != "zh":
+                page = page.replace(b'<html lang="zh-Hant" data-lang="zh">', f'<html lang="{LANGS[lang][0]}" data-lang="{lang}">'.encode(), 1)
+            return self.send_bytes(page, "text/html; charset=utf-8")
         if u.path == "/i18n.js":
-            return self.send_file(STATIC / "i18n.js", "text/javascript; charset=utf-8")
+            return self.send_bytes((STATIC / "i18n.js").read_bytes(), "text/javascript; charset=utf-8")
         if u.path in ("/icon.png", "/icon.ico", "/favicon.ico"):
             name = "icon.png" if u.path == "/icon.png" else "icon.ico"
             return self.send_file(STATIC / name, "image/png" if name.endswith(".png") else "image/x-icon")
@@ -3165,7 +3189,11 @@ class Handler(BaseHTTPRequestHandler):
             stop_run(self.body().get("run_id"))
             return self.send_json({"ok": True})
         if u.path == "/api/settings":
-            s = {**load_settings(), **{k: v for k, v in self.body().items() if k in DEFAULT_SETTINGS}}
+            old = load_settings()
+            s = {**old, **{k: v for k, v in self.body().items() if k in DEFAULT_SETTINGS}}
+            s["lang"] = s["lang"] if s.get("lang") in LANGS else "zh"
+            if s["lang"] != old.get("lang") and str(s["instructions"]).strip() in DEFAULT_INSTRUCTIONS.values():
+                s["instructions"] = DEFAULT_INSTRUCTIONS[s["lang"]]
             SETTINGS.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
             return self.send_json(s)
         if u.path == "/api/agy_account/switch":
