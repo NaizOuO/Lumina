@@ -55,8 +55,10 @@ def until(fn, sec=8):
     return bool(fn())
 
 
-tmp = tempfile.TemporaryDirectory(prefix="lumina_job_", dir=Path.home() if "\\appdata" in tempfile.gettempdir().lower() else None)
+tmp = tempfile.TemporaryDirectory(prefix="lumina_job_")
 T = Path(tmp.name).resolve()
+_check_dir = server.check_work_dir
+server.check_work_dir = lambda p: '' if T in Path(p).resolve().parents and Path(p).is_dir() else _check_dir(p)       # 暫存區平常不能當工作資料夾，測試例外；不要建在使用者資料夾
 server.PROJECTS = recipes.PROJECTS = T / "projects"
 server.CODE, server.HISTORY, server.UPLOADS, server.SETTING_DIR = T / "code", T / "history", T / "uploads", T / "setting"
 recipes.SHARED, recipes.ASKS = T / "shared", T / "asks.json"

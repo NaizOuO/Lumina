@@ -22,10 +22,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.request
 
+import assistants
 import cites
 import checkpoints
 import command_guard
 import jobs
+import quota
 import recipes
 import sandbox
 import tidy
@@ -99,6 +101,7 @@ DEFAULT_SETTINGS = {
     "suggest_reply": True,       # 回答完預測使用者的下一句，輸入框按 Tab 採用（用 Gemini Flash）
     # 用量
     "quota_warn": 15,             # 目前模型的額度剩下低於幾 % 時提醒（0 = 不提醒）
+    "quota_rule": "",             # 額度不夠時怎麼做：使用者用自己的話寫，派工的助手照著判斷（見 quota.py）
     # 更新
     "allow_commands": False,       # 允許模型執行指令（每次跳出授權卡詢問；危險的指令一律擋下）
     "update_check": True,        # 開啟時檢查新版本
@@ -108,6 +111,19 @@ DEFAULT_SETTINGS = {
     "web_forget": True,          # 網頁上由 Lumina 開的對話，3 天沒用就刪掉（Lumina 這邊的紀錄還在）
     "auto_tidy": False,          # 每週自動清掉殘留（對話已刪、agy 還留著的資料，30 天前的 PDF 頁面圖）；對話本身一律要使用者自己勾
 }
+
+
+def first_language():
+    """第一次打開：介面語言跟著 Windows。中文是預設，不用另外存。"""
+    try:
+        import ctypes
+        lang = {0x04: "zh", 0x11: "ja"}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, "en")
+    except (AttributeError, OSError):
+        return
+    if lang != "zh" and not SETTINGS.exists():
+        SETTINGS.write_text(json.dumps({"lang": lang, "instructions": DEFAULT_INSTRUCTIONS[lang]}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 # ---------- agy 的暫存（~/.gemini/antigravity-cli/brain/<對話 id>/） ----------
 # agy 每段對話都會在 brain 裡留一個資料夾（對話紀錄、讀過的 PDF 副本、生成的圖片），不會自己清。
 # 這個介面只清「自己建立的」資料夾：使用者在終端機用 agy 的對話也在同一個地方，絕不動。
@@ -718,6 +734,8 @@ def _judge_tool(tool, args, run, cid, own, role):
         return {"decision": "auto_approve"}
     if shell and run.get("sandbox") and sandbox.bypass(args) and command_guard.wipes(a, command):
         return done("deny", "會把整個資料夾刪掉的程式不能離開沙盒執行。留在沙盒裡跑（BypassSandbox 設成 false），或把刪除的部分拿掉。", "離開沙盒刪除資料夾")
+    if shell and not run.get("sandbox") and load_settings().get("auto_approve") and command_guard.wipes(a, command):      # 本地模型沒有沙盒：自動模式下至少擋掉整批刪除
+        return done("deny", "自動模式下不能執行會把整個資料夾刪掉的程式。把刪除的部分拿掉，或在回答裡請使用者自己刪。", "沒有沙盒，不刪資料夾")
     if load_settings().get("auto_approve"):      # 使用者在設定開了自動模式：不再詢問，全部直接執行（有風險的也是）
         return done("auto_approve", note="自動模式")
     network = any("網路" in w for w in a["warnings"])
@@ -1321,24 +1339,54 @@ def desktop_dir():
     return Path.home() / "Desktop"
 
 
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumina"
+
+
+def register_app(only_update=False):
+    """登記到 Windows 的「已安裝的應用程式」，之後可以從那裡解除安裝。開發用的資料夾不登記。"""
+    if os.name != "nt" or (ROOT / ".git").exists():
+        return
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+            mine = winreg.QueryValueEx(k, "InstallLocation")[0] == str(ROOT)
+    except OSError:
+        mine = False
+    if only_update and not mine:
+        return
+    run = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ROOT / "tools" / "uninstall.ps1"}"'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+        for name, v in (("DisplayName", "Lumina"), ("DisplayVersion", version.VERSION), ("Publisher", "NaizOuO"), ("DisplayIcon", str(STATIC / "icon.ico")),
+                        ("InstallLocation", str(ROOT)), ("UninstallString", run), ("URLInfoAbout", "https://github.com/NaizOuO/Lumina")):
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, v)
+        for name in ("NoModify", "NoRepair"):
+            winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, 1)
+
+
 def create_shortcut():
-    """在桌面建立「Lumina」捷徑：用 wscript 執行 啟動.vbs，圖示用 static/icon.ico。已存在就覆蓋（例如資料夾搬過）。"""
+    """在桌面和開始功能表建立「Lumina」捷徑。已存在就覆蓋（例如資料夾搬過）。不用 wscript：Windows 之後會拿掉 VBScript。"""
     script = ("$ws = New-Object -ComObject WScript.Shell; "
-              "$s = $ws.CreateShortcut($env:AGUI_LNK); "
-              "$s.TargetPath = Join-Path $env:WINDIR 'System32\\wscript.exe'; "
-              "$s.Arguments = '\"' + $env:AGUI_VBS + '\"'; "
+              "foreach ($l in $env:AGUI_LNK, (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lumina.lnk')) { "
+              "$s = $ws.CreateShortcut($l); "
+              "$s.TargetPath = Join-Path $env:WINDIR 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'; "
+              "$s.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $env:AGUI_START + '\"'; "
+              "$s.WindowStyle = 7; "
               "$s.WorkingDirectory = $env:AGUI_DIR; "
               "$s.IconLocation = $env:AGUI_ICO + ',0'; "
               "$s.Description = 'Lumina'; "
-              "$s.Save()")
+              "$s.Save() }")
     lnk = desktop_dir() / SHORTCUT_NAME
-    env = dict(os.environ, AGUI_LNK=str(lnk), AGUI_VBS=str(ROOT / "啟動.vbs"),
+    env = dict(os.environ, AGUI_LNK=str(lnk), AGUI_START=str(ROOT / "tools" / "start.ps1"),
                AGUI_DIR=str(ROOT), AGUI_ICO=str(STATIC / "icon.ico"))
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env,
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                        creationflags=NO_WINDOW, timeout=30)
     if r.returncode != 0 or not lnk.exists():
         raise RuntimeError((r.stderr or r.stdout or "未知的錯誤").strip()[:300])
+    try:
+        register_app()
+    except OSError:
+        pass                                       # 登記失敗只是少一個入口，Uninstall.cmd 還是能用
     return lnk
 
 
@@ -1660,6 +1708,9 @@ def local_group(url):
     return "LM Studio" if ":1234" in url else "Ollama" if ":11434" in url else "本地模型"
 
 
+LOCAL_UP = [False]                   # 上次問的時候，本地模型的伺服器有沒有開著
+
+
 def local_models():
     """本地模型 → 模型選單的項目（id 開頭是 local:）。先問本地伺服器有哪些模型（跟 LM Studio、opencode 一樣自動列出），
     伺服器沒開就用設定裡手動填的名稱。"""
@@ -1670,8 +1721,9 @@ def local_models():
         with urllib.request.urlopen(url + "/models", timeout=1.5) as r:
             names = [m["id"] for m in json.loads(r.read()).get("data", []) if isinstance(m, dict) and m.get("id")
                      and "embed" not in m["id"].lower()]
+        LOCAL_UP[0] = bool(names)
     except Exception:
-        pass
+        LOCAL_UP[0] = False
     if not names:
         names = [n.strip() for n in str(s.get("local_models") or "").replace("，", ",").split(",") if n.strip()]
     group = local_group(url)
@@ -1736,7 +1788,8 @@ AGY_UPDATE_EVERY = 6 * 3600
 
 def quiet_agy_updater():
     try:
-        AGY_LAST_CHECK.parent.mkdir(parents=True, exist_ok=True)
+        if not AGY_LAST_CHECK.parent.is_dir():           # 沒有裝 agy 的電腦：不要在使用者資料夾裡多建東西
+            return
         AGY_LAST_CHECK.touch()
         os.utime(AGY_LAST_CHECK)
     except OSError:
@@ -1872,8 +1925,31 @@ def agy_exe():
     return shutil.which("agy") or "agy"
 
 
-AGY_MISSING = ("找不到 Antigravity CLI（agy）。請先安裝 agy，並在終端機執行一次 `agy` 完成 Google 帳號登入，"
-               "然後重新啟動這個介面（關閉.bat → 啟動.vbs）。")
+AGY_MISSING = "這台電腦還沒有安裝 Antigravity。按左上角的圖標回首頁就能安裝，或改用別的模型。"
+AGY_INSTALL = "https://antigravity.google/cli/install.ps1"      # 官方的安裝指令，和文件上寫的一樣
+
+
+def spare_model(deep=False):
+    """沒有 Antigravity 的電腦，沒指定模型時用什麼：網頁版，再來是開著的本地模型。"""
+    ms = [m["id"] for m in WEB.models()]
+    want = ("neon", "-high") if deep else ("helium", "-high")
+    return next((i for i in ms if want[0] in i and i.endswith(want[1])), None) or (ms[0] if ms else None) or \
+        next((m["id"] for m in local_models() if LOCAL_UP[0]), None)
+
+
+def ready_state():
+    """有哪些來源可以用，給首頁的開始畫面看。"""
+    who = agy_account() if agy_installed() else None
+    st = WEB.state()
+    local_models()
+    return {"agy": "missing" if not agy_installed() else "signed_out" if who == "" else "ok",
+            "web": bool(st["on"] and any(not s.get("empty") and s["state"] == "ok" for s in st["slots"])), "local": LOCAL_UP[0]}
+
+
+def install_agy():
+    """開一個看得見的視窗跑官方的安裝指令，裝完接著登入。"""
+    cmd = f"irm {AGY_INSTALL} | iex; & (Join-Path $env:LOCALAPPDATA 'agy\\bin\\agy.exe') login"
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], cwd=str(Path.home()), creationflags=0x00000010)
 
 
 def agy_installed():
@@ -2209,13 +2285,24 @@ CROSS_CHECK_MIN = 0.4       # 5 小時額度剩不到四成時，不要求模型
 
 def quota_left():
     """Gemini 5 小時額度剩下的比例（用畫面上次取得的數值，不另外去問）；不知道就回傳 None。"""
+    w = main_quota().get("5h")
+    return w["left"] / 100 if w else None
+
+
+def main_quota():
     try:
-        d = json.loads(USAGE_CACHE.read_text(encoding="utf-8"))
-        b = next(b for g in d["groups"] if "gemini" in g["name"].lower() for b in g["buckets"] if b.get("window") != "weekly")
-        reset = datetime.fromisoformat(b["reset_time"].replace("Z", "+00:00")).timestamp()
-        return 1.0 if reset < time.time() else float(b["remaining_fraction"])
-    except (OSError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
-        return None
+        return quota.main_windows(json.loads(USAGE_CACHE.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def quota_note(model):
+    """派工時主帳已經低於使用者設的提醒線：跟派工的助手說一聲（不擋）。"""
+    left, which = quota.lowest(main_quota())
+    th = int(load_settings().get("quota_warn") or 0)
+    if engine(model) != "agy" or str(model or "").startswith("claude") or left is None or left >= th:
+        return ""
+    return f"主帳的{'每週' if which == 'weekly' else ' 5 小時'}額度只剩 {left}%。後面還有工作要派的話，先看 lumina_accounts 再決定派去哪裡。"
 
 
 def project_block(proj, cid=None):
@@ -2346,6 +2433,8 @@ COMPRESS_PROMPT = """下面是專案「{name}」的記憶，目前 {length} 字�
 
 def run_agy_text(prompt, name, model=None, retried=False):
     """用記憶模型跑一次 agy，回傳文字結果（失敗時丟出 RuntimeError）。標題、記憶、下一句的語言跟著介面。"""
+    if not agy_installed():               # 只用網頁版或本地模型的電腦：標題、記憶、預測下一句都不做，不拿使用者的網頁對話來跑
+        raise RuntimeError("這個功能要有 Antigravity 才能用")
     prompt = prompt.replace("繁體中文", ui_lang()[1]) if not retried else prompt
     original, long = prompt, len(prompt) > MAX_ARG
     if long:      # 內容太長：存成檔案讓模型讀
@@ -2858,9 +2947,10 @@ class Handler(BaseHTTPRequestHandler):
             locals_ = local_models()
             send = self.send_json
             self.send_json = lambda j, *a: send({**j, "models": [{**m, "group": m.get("group") or "Antigravity"}
-                                                                for m in (j.get("models") or [])] + WEB.models() + locals_}, *a)
-            if not agy_installed():
-                return self.send_json({"models": [], "error": AGY_MISSING})
+                                                                for m in (j.get("models") or [])] + WEB.models() + (locals_ if LOCAL_UP[0] or not j.get("setup") else [])}, *a)
+            if not agy_installed():               # 沒有 Antigravity：有副帳或本地模型就照常用，都沒有才顯示開始畫面
+                spare = spare_model()
+                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "setup": not spare})
             if q.get("cached", ["0"])[0] == "1" and last_models():   # 開頁面先用上次的清單，不用等 agy
                 return self.send_json({"models": last_models(), "replace": "", "error": None,
                                        "default": fast_model("high", [m["id"] for m in last_models()])})
@@ -2869,6 +2959,9 @@ class Handler(BaseHTTPRequestHandler):
                 models = list_models(refresh=q.get("refresh", ["0"])[0] == "1")
             except Exception as e:
                 models, stale = [], str(e)
+            if not models and agy_account() == "":      # 還沒登入
+                spare = spare_model()
+                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "setup": not spare})
             if not models and last_models():            # 暫時連不上：用上次的清單，不要變成「用預設」而不知道是哪個模型
                 return self.send_json({"models": last_models(), "replace": "", "stale": True,
                                        "error": "暫時連不上 Google 取得模型清單，先用上次的清單（回答時如果失敗會自動重試）。"})
@@ -2908,7 +3001,13 @@ class Handler(BaseHTTPRequestHandler):
                     for k, v in d["mcpServers"].items() if k != "lumina"]
             return self.send_json({"servers": rows, "presets": {k: {"label": v["label"], "needs": v["needs"]}
                                                                 for k, v in MCP_PRESETS.items()}})
+        if u.path == "/api/ready":
+            return self.send_json(ready_state())
+        if u.path == "/api/assistants":
+            return self.send_json({"items": ASSIST.public()})
         if u.path == "/api/usage":
+            if not agy_installed():
+                return self.send_json({})
             if q.get("cached", ["0"])[0] == "1":     # 開頁面先顯示上次的數值，不用等 agy
                 try:
                     return self.send_json(json.loads(USAGE_CACHE.read_text(encoding="utf-8")))
@@ -3081,14 +3180,26 @@ class Handler(BaseHTTPRequestHandler):
                 r["answer"] = {"choice": d.get("choice"), "reason": d.get("reason", "")}
                 r["event"].set()
             return self.send_json({"ok": True})
-        if u.path in ("/api/jobs/create", "/api/jobs/answer", "/api/jobs/cancel"):
+        if u.path in ("/api/jobs/create", "/api/jobs/answer", "/api/jobs/cancel", "/api/jobs/quota_rule"):
             d = self.body()
+            d.pop("only_read", None)
             # 派工和回答授權要帶本機的通行碼（setting/ 裡，模型不能讀寫）；取消不會造成危險，網頁也能按
-            if not u.path.endswith("cancel") and not secrets.compare_digest(self.headers.get("X-Lumina-Token") or "", claude_token()):
-                return self.send_json({"ok": False, "message": "通行碼不對。請重開 Claude，讓它重新連線 Lumina。"}, 403)
+            who = helper(self.headers.get("X-Lumina-Token") or "")
+            if not u.path.endswith("cancel") and who is None:
+                return self.send_json({"ok": False, "message": "通行碼不對，或使用者在 Lumina 的設定裡移除了這個助手。請使用者到 設定 → AI 助手 看一下。"}, 403)
             try:
+                if who and who.get("read_only"):
+                    d["only_read"] = True
+                    if u.path.endswith("answer") and str(d.get("decision") or "").startswith("allow"):
+                        raise jobs.JobError("使用者把你設成不能改檔，所以不能同意離開沙盒。用 deny 並寫原因，或請使用者到 設定 → AI 助手 調整。")
                 if u.path.endswith("create"):
                     return self.send_json({"ok": True, **create_job(d)})
+                if u.path.endswith("quota_rule"):     # 助手把使用者說的額度原則記下來；設定頁看得到、改得掉
+                    rule = str(d.get("rule") or "").strip()
+                    if len(rule) > quota.RULE_MAX:
+                        raise jobs.JobError(f"太長了，最多 {quota.RULE_MAX} 字。")
+                    SETTINGS.write_text(json.dumps({**load_settings(), "quota_rule": rule}, ensure_ascii=False, indent=1), encoding="utf-8")
+                    return self.send_json({"ok": True})
                 if u.path.endswith("answer"):
                     JOBS.answer(str(d.get("id") or ""), str(d.get("request") or ""),
                                 {k: d.get(k) for k in ("decision", "text", "reason") if d.get(k)})
@@ -3196,6 +3307,35 @@ class Handler(BaseHTTPRequestHandler):
                 s["instructions"] = DEFAULT_INSTRUCTIONS[s["lang"]]
             SETTINGS.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
             return self.send_json(s)
+        if u.path == "/api/assistants":
+            d, act, kind = self.body(), "", ""
+            act, kind = str(d.get("act") or ""), str(d.get("id") or "")
+            if kind not in assistants.KINDS:
+                return self.send_json({"ok": False, "message": "不認得的助手"})
+            out = ASSIST.add(kind) if act == "add" else {}
+            if act == "read_only":
+                ASSIST.change(kind, bool(d.get("value")))
+            if act == "remove":
+                out = {"undo": ASSIST.setup(kind)["undo"]}
+                ASSIST.remove(kind)
+            return self.send_json({"ok": True, **out, "items": ASSIST.public()})
+        if u.path == "/api/agy_install":
+            if agy_installed():
+                return self.send_json({"ok": False, "message": "已經安裝了。"})
+            install_agy()
+            return self.send_json({"ok": True})
+        if u.path in ("/api/quit", "/api/uninstall"):
+            with RUNS_LOCK:
+                busy = any(p.poll() is None for p in RUNS.values()) or bool(_busy_ids())
+            if busy and not self.body().get("force"):
+                return self.send_json({"ok": False, "busy": True})
+            if u.path.endswith("uninstall"):          # 確認視窗由解除安裝程式自己開，也由它關掉 Lumina
+                subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(ROOT / "tools" / "uninstall.ps1")],
+                                 cwd=str(Path.home()), creationflags=NO_WINDOW | 0x01000000, close_fds=True)
+                return self.send_json({"ok": True})
+            self.send_json({"ok": True})
+            threading.Timer(0.5, lambda: os._exit(0)).start()
+            return
         if u.path == "/api/agy_account/switch":
             err = switch_account()
             return self.send_json({"ok": not err, "message": err})
@@ -3459,7 +3599,7 @@ class Handler(BaseHTTPRequestHandler):
         model, cid = d.get("model"), (None if d.get("redteam_for") else d.get("conversation_id"))
         # 舊分頁還選著已下架的模型：直接改用替代模型，不浪費時間重試；沒選模型就用預設，不要交給 agy 自己挑
         asked, model = model, (model if engine(model) != "agy"        # 本地模型、網頁版不在 agy 的清單裡
-                               else replacement_model(model, available_ids()) or fast_model("high"))
+                               else (replacement_model(model, available_ids()) or fast_model("high")) if agy_installed() else spare_model() or model)
         if cid and not d.get("code") and not d.get("project"):     # 接著舊對話、呼叫端沒說是哪裡的：照對話原本的工作區或專案
             cur = load_hist(cid) or {}
             d = {**d, "code": cur.get("code"), "project": cur.get("project")}
@@ -3610,7 +3750,7 @@ class Handler(BaseHTTPRequestHandler):
                 emit({"event": "folder_shared", "who": j.get("caller") or "其他助手", "text": (j.get("prompt") or "")[:40]})
         write_hooks(cwd)               # 每次都重寫：模型就算改掉了 hooks.json 也會被還原
         if engine(model) == "agy":              # 指令關在沙盒裡；專案的檔案和派工指定的驗收檔，指令也不能改
-            cmd += sandbox.args(cwd, [ROOT / "tools", ROOT / "components", DATA / "bin"],
+            cmd += sandbox.args(cwd, [ROOT / "tools", ROOT / "components", ROOT / "runtime", DATA / "bin"],
                                 [*(d.get("locked") or []), *([work_dir] if work_dir and d.get("read_only") else []), *([proj_dir(pr["id"]) / "files"] if pr and not work_dir else [])])
         if work_dir:
             write_agents(cwd)          # 找碴子代理（模型自己決定什麼時候呼叫）
@@ -3669,7 +3809,7 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(4 if busy else 2)
 
         reply, steps, new_cid, raw_other, denied = "", [], cid, [], []
-        web_error, web_halt, web_uncertain = None, None, False
+        web_error, web_halt, web_uncertain, agy_error = None, None, False, None
         failed_tool, mcp_names = None, list(load_mcp()["mcpServers"])
         turn_tok = None                                  # 這一輪用掉的 tokens（存進紀錄，重新開對話時顯示）
         compact_next = False
@@ -3732,7 +3872,7 @@ class Handler(BaseHTTPRequestHandler):
                 turn_tok = u.get("turn_tokens") or u.get("total_tokens") or turn_tok
                 if web:
                     web_error, web_halt, web_uncertain = r.get("error"), r.get("web_halt"), bool(r.get("web_uncertain"))
-                reply = r.get("response") or reply
+                reply, agy_error = r.get("response") or reply, None if web else r.get("error")
                 denied = [a.get("display_name") or a.get("action") for a in r.get("denied_actions") or []]
                 if denied and failed_tool:          # 讀寫檔、指令、MCP 都由上面的判斷負責；其他被 agy 拒絕的記下來，「重新回答」時才不會又整輪沒有回答
                     AUTO_DENIED.update({failed_tool} - {"read_file", "write_file", "edit_file", "run_command", "call_mcp_tool"})
@@ -3924,6 +4064,9 @@ class Handler(BaseHTTPRequestHandler):
                     write_hist(h)
         error = "\n".join(raw_other[-20:]) if returncode not in (0, None) else None
         error = web_error or error
+        spent = quota.explain(agy_error or error) if engine(model) == "agy" else ""
+        if spent:                         # 額度用完：說清楚幾時恢復；畫面上有副帳可以接手時會給按鈕
+            error = spent
         if denied and not reply:          # 例如讀檔被拒：說清楚，而不是只顯示「沒有回覆」
             error = (f"agy 拒絕了需要授權的操作（{'、'.join(denied)}），所以沒有產生回答。"
                      "非互動模式無法跳出授權視窗；若是讀取附件，請確認介面已更新到最新版，再按「↻ 重新回答」。"
@@ -3933,7 +4076,7 @@ class Handler(BaseHTTPRequestHandler):
             forget_model(model)
             error = (f"模型「{model}」目前無法使用（自動重試 {MODEL_RETRIES} 次都被 agy 拒絕）。"
                      "可以稍後再按「↻ 重新回答」，或在上方改選其他模型。")
-        emit({"event": "done", "conversation_id": new_cid, "code": returncode,
+        emit({"event": "done", "conversation_id": new_cid, "code": returncode, **({"quota_out": True} if spent else {}),
               "error": error, "model_gone": model_gone, **({"web_halt": web_halt} if web_halt else {}), **({"web_uncertain": True} if web_uncertain else {})})
 
 
@@ -3993,6 +4136,17 @@ def claude_token():
     return t
 
 
+ASSIST = assistants.Assistants(SETTING_DIR, ROOT)
+
+
+def helper(token):
+    """通行碼 → 是哪個助手（{"read_only": …}）；不認得就 None。以前就接好的用舊的那一個通行碼。"""
+    if token and secrets.compare_digest(token.encode(), claude_token().encode()):
+        return {}
+    hit = ASSIST.find(token)
+    return hit[1] if hit else None
+
+
 def past_asks():
     """過去每段對話的第一則要求（第一次使用「重複的要求」時當底）。"""
     out = []
@@ -4026,30 +4180,21 @@ def cite_check(text, cid, files, work_dir=None):
 
 def accounts_text():
     """主帳和副帳的額度、現在能同時做幾件 → 給派工的助手看的說明。"""
-    def left(used, reset=None):
-        return None if used is None else 100 if reset and reset < time.time() else max(0, round(100 - used))
-    def show(h5, week):
-        t = [f"5 小時剩 {h5}%" if h5 is not None else "", f"每週剩 {week}%" if week is not None else ""]
-        return "、".join(x for x in t if x) or "用量不明"
-    out, main = [], {}
-    try:
-        g = next(x for x in json.loads(USAGE_CACHE.read_text(encoding="utf-8")).get("groups", []) if "gemini" in x["name"].lower())
-        main = {b["window"]: round(b["remaining_fraction"] * 100) for b in g["buckets"] if b.get("remaining_fraction") is not None}
-    except (OSError, ValueError, KeyError, StopIteration, TypeError):
-        pass
-    out.append(f"- 主帳（Antigravity）：{show(main.get('5h'), main.get('weekly'))}。最多同時 {jobs.MAX_PARALLEL} 件，可以執行指令、跑驗收。")
+    out, rule = [], quota.rule_text(load_settings().get("quota_rule"))
+    out.append(f"- 主帳（Antigravity）：{quota.line(main_quota())}。最多同時 {jobs.MAX_PARALLEL} 件，可以執行指令、跑驗收。" if agy_installed()
+               else "- 主帳（Antigravity）：這台電腦沒有安裝，不能執行指令、跑驗收。")
     st = WEB.state()
     rows = [s for s in st["slots"] if not s.get("empty")]
     if not st["on"] or not rows:
-        return "\n".join(out + ["- 副帳（網頁版）：沒有打開或還沒登入。"])
+        return "\n".join(out + ["- 副帳（網頁版）：沒有打開或還沒登入。", "", rule])
     for s in rows:
         u = s["usage"]
         why = {"signed_out": "已登出", "verify": "Google 要求驗證"}.get(s["state"]) or \
-            (f"用完了，{datetime.fromtimestamp(s['limited_until']):%m/%d %H:%M} 恢復" if s["limited_until"] else show(left(u.get("h5"), u.get("h5_reset")), left(u.get("week"), u.get("week_reset"))))
+            (f"用完了，{datetime.fromtimestamp(s['limited_until']):%m/%d %H:%M} 恢復" if s["limited_until"] else quota.line(quota.slot_windows(u)))
         out.append(f"- 副帳 {s['slot']}：{why}" + ("（忙碌中）" if s["busy"] else "") + (f"，有 {'、'.join(s['models'])}" if s["models"] else ""))
     out.append("多帳號同時進行：" + (f"開著。網頁版現在最多同時 {st['room']} 件，直接連續派出去，Lumina 會分給空的副帳，用完自動換；要指定才給 account。"
                              if st["multi"] else "關著。網頁版一次一件，多派的會排隊；用完要使用者自己換。這是使用者的選擇，不要勸使用者打開。"))
-    return "\n".join(out)
+    return "\n".join(out + ["", rule])
 
 
 def stage_file(path):
@@ -4136,6 +4281,14 @@ def create_job(d):
             raise jobs.JobError(f"沒有副帳 {d['account']}。用 lumina_accounts 看有哪些。")
         if not WEB.multi() and account - 1 != WEB.data["current"]:
             raise jobs.JobError(f"使用者沒有打開「多帳號同時進行」，現在用的是副帳 {WEB.data['current'] + 1}。不給 account 就會用它。")
+    if d.get("only_read"):                 # 使用者把這個助手設成不能改檔
+        if d.get("accept"):
+            raise jobs.JobError("使用者把你設成不能改檔，所以不能派要改檔的工作（accept）。請使用者到 設定 → AI 助手 調整。")
+        d = {**d, "read_only": bool(wd)}
+    if not model and not agy_installed():
+        model = spare_model(bool(recipe) and r["depth"] == "深入")
+        if not model:
+            raise jobs.JobError("Lumina 還沒有可以用的模型。請使用者打開 Lumina 首頁，照畫面選一個來源。")
     if d.get("read_only") and not wd:
         raise jobs.JobError("read_only 要和 work_dir 一起用。沒有 work_dir 的工作本來就不能改檔。")
     job = JOBS.create(prompt=prompt, sent=text, recipe=recipe or None, files=files, notes=notes, protect=protect,
@@ -4146,7 +4299,7 @@ def create_job(d):
                       read_only=bool(d.get("read_only")) or None, account=account,
                       minutes=max(1, min(360, int(d.get("minutes") or jobs.LIMIT_MIN))),
                       repeat=0 if recipe or cid else recipes.note_ask(prompt, "job-" + uuid.uuid4().hex[:8], past_asks))
-    return {"id": job["id"], "project": pr["name"] if pr else None, "work_dir": wd, "notes": notes}
+    return {"id": job["id"], "project": pr["name"] if pr else None, "work_dir": wd, "notes": notes, "quota": quota_note(model)}
 
 
 def _self_chat(body):
@@ -4301,10 +4454,15 @@ def main():
             webbrowser.open(url)
         return
     SERVER = srv
+    first_language()
     threading.Thread(target=sync_transcripts, daemon=True).start()
     threading.Thread(target=sync_all_skills, daemon=True).start()
     threading.Thread(target=tidy_output, daemon=True).start()
     threading.Thread(target=migrate_shortcut, daemon=True).start()
+    try:
+        register_app(only_update=True)                         # 更新過：登記的版本號跟著改
+    except OSError:
+        pass
     install_lumina()
     migrate_work_projects()
     threading.Thread(target=agy_self_update, daemon=True).start()

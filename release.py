@@ -20,14 +20,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 LEGACY_ASSET = False                # 改名 Lumina 的過渡期：同時附上舊檔名的安裝檔
-PROGRAM_FILES = ["server.py", "version.py", "updater.py", "components.py", "command_guard.py", "sandbox.py", "tool_norm.py", "recipes.py", "model_guide.py", "jobs.py", "cites.py", "tidy.py", "webgem.py", "checkpoints.py", "tools/lumina.py", "tools/lumina_mcp.py", "tools/lumina_web.py", "tools/web_read.py", "tools/local_backend.py", "tools/web_backend.py", "web_ext/manifest.json", "web_ext/background.js", "web_ext/content.js", "web_ext/main_world.js", "web_ext/icon.png", "tools/claude_bridge_mcp.py", "static/index.html", "static/i18n.js",
+PROGRAM_FILES = ["server.py", "version.py", "updater.py", "components.py", "command_guard.py", "sandbox.py", "tool_norm.py", "recipes.py", "model_guide.py", "jobs.py", "quota.py", "assistants.py", "cites.py", "tidy.py", "webgem.py", "checkpoints.py", "tools/lumina.py", "tools/lumina_mcp.py", "tools/lumina_web.py", "tools/web_read.py", "tools/local_backend.py", "tools/web_backend.py", "web_ext/manifest.json", "web_ext/background.js", "web_ext/content.js", "web_ext/main_world.js", "web_ext/icon.png", "tools/claude_bridge_mcp.py", "static/index.html", "static/i18n.js",
                  "templates/agents/rules/lumina.md", "templates/agents/rules/lumina-plan.md", "templates/agents/rules/lumina-field-check.md",
                  "templates/agents/skills/lumina-visual-verify/SKILL.md",
-                 "templates/recipes/影片研究.md", "templates/recipes/逐段整理.md", "templates/recipes/審稿.md", "templates/recipes/讀論文.md",
+                 "templates/recipes/影片研究.md", "templates/recipes/逐段整理.md", "templates/recipes/審稿.md", "templates/recipes/讀論文.md", "templates/recipes/找位置.md",
                  "skills/pdf-document/SKILL.md", "skills/pdf-document/references/packages.md",
                  "skills/pdf-document/references/notes.typ", "skills/pdf-document/references/report.typ",
                  "skills/pdf-document/references/slides.typ", "skills/pdf-document/references/letter.typ", "static/icon.png", "static/icon.ico",
-                 "啟動.vbs", "關閉.bat", "打包分享.bat", "README.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
+                 "Lumina.cmd", "Uninstall.cmd", "tools/start.ps1", "tools/uninstall.ps1", "啟動.vbs", "關閉.bat", "README.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
                  f"static/backgrounds/{n}-{t}.jpg" for n in ("wave", "contour", "bloch", "dusk", "field")
                  for t in ("dark", "light")]
 

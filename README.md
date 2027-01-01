@@ -1,105 +1,148 @@
-# Lumina（for Antigravity）
+# Lumina
 
-在瀏覽器裡使用 Google Antigravity CLI（`agy`）：可以切換模型、附加圖片／PDF／檔案、建立專案（多份 PDF + 共享記憶）、看用量、開關聯網搜尋。
-每則訊息都是呼叫官方 `agy -p`，登入的是你自己的帳號。
+在自己的電腦上用 Gemini 的網頁介面。把你在 Gemini 那邊的額度集中在一個地方用：聊天、讀 PDF 和影片、整理專案資料、寫程式，也能讓 Claude、Codex 把工作交給它。
 
-## 下載
-到 [Releases](https://github.com/NaizOuO/Lumina/releases/latest) 下載最新的 `Antigravity-UI-v*.zip`，解壓縮到任何地方。
+[English](#english) · [日本語](#日本語)
 
-## 需要先準備
-1. 安裝 [Python 3](https://www.python.org/downloads/)（安裝時勾選 "Add python.exe to PATH"）。
-2. 安裝 Antigravity CLI（`agy`），並在終端機執行一次 `agy` 完成登入。
+## 需要什麼
 
-## 使用
-- 雙擊 `啟動.vbs`：在背景啟動，並自動打開 http://127.0.0.1:8765
-- 雙擊 `關閉.bat`：關掉背景伺服器
-- **桌面捷徑**：第一次開啟時會詢問要不要在桌面建立「Lumina」捷徑（之後也能從左下角「建立桌面捷徑」建立）。
-  資料夾搬家後，按「重新建立捷徑」即可
-- 左上角顯示目前版本；有新版本時會變成橘色，點一下就能更新
-- **輸出檔案**：請 AI「輸出成 md 檔」之類的，檔案會存在主目錄的 `output` 資料夾；右上角「📂 輸出」可以直接打開
-- **⚙ 設定**：送出鍵、新對話預設模型、文字大小、對話寬度、背景（5 張內建背景隨機輪播，也可以放自己的圖到 `setting\images`）、
-  回答完成提醒、點公式複製 LaTeX、額度提醒、匯出／備份／匯入、元件、更新
-- **輸出 PDF**：說「輸出成 PDF」，AI 會照內建模板（講義、報告、簡報、信件）寫好，介面自動排版成 PDF。
-  第一次使用時會在對話裡詢問是否下載排版工具 Typst（下載約 21 MB）
-- **生圖**：概念插畫會自動用 Gemini 的生圖（Nano Banana），圖片存到 output 並直接顯示
-- **📋 範本**：把常用的交辦存成範本，下次選範本、填幾個空格，就會把完整的要求放進輸入框，送出前還能再改。
-  內建「影片研究」「逐段整理」「審稿」，可以修改或自己新增；在專案裡新增的只有那個專案看得到
-  - 差不多的要求寫到第三次時，會問你要不要存成範本（按了才存）
-- **附件先檢查**：影片太大、打不開、沒有畫面或沒有聲音，會在開始前就說
-- **讀網頁**：貼網址就能讀內容（公開網頁和 PDF）；需要登入的網頁讀不到
-- **換 Antigravity 帳號**：按左下角的帳號 →「換帳號」，會打開 Google 登入頁；對話和專案留在這台電腦
-- **Gemini 網頁版的額度**（選用，預設關閉）：設定 → 帳號與模型 打開後，按左下角的帳號 →「新增副帳」，模型選單就會多出「網頁版」。主帳加副帳最多 10 個。
-  網頁版要讀檔、改檔時由 Lumina 代做，不能執行指令；一個副帳用完會停下來，由你決定換哪一個
-  - Google 的條款不允許用程式操作網頁版，用哪個帳號由你決定
-- **多帳號同時進行**（選用，預設關閉）：每個副帳同時各做一件，用完自動換下一個。Google 不允許用好幾個帳號繞過額度，有人整個帳號因此被停用，主帳也可能受影響
-- **介面語言**：設定 → 一般，可以選中文、English、日本語
-  - Lumina 在網頁上開的對話 3 天沒用就刪掉（可以關），Lumina 裡的紀錄會留著；你自己接著用過的不會刪
-- **🧹 整理**（左下角）：列出建議清理的對話（測試、沒有回答、一次性的例行工作），你勾了才會移到回收區，30 天內可以復原；
-  也能清掉已刪對話的殘留檔案，或設定每週自動清。你自己問的對話不會被自動列入
-- **預測回覆**：回答完輸入框會出現灰色的建議，按 Tab 採用
-- **用量小工具**：右上角顯示 5 小時／每週額度的已用比例與重置倒數
-- **側欄**：拖曳右邊緣調整寬度（雙擊恢復預設），按「«」收起、「☰」展開
-- 設定 → 一般「每段新對話都附上的指示」：設定每個新對話開頭自動附上的指示（例如你的科系、回答語言）
-- **重新回答 / 編輯**：最後一則回答下方有「↻ 重新回答」（回答失敗或不滿意時用）；
-  滑鼠移到自己的訊息上會出現「✎ 編輯」，改完送出後，那則之後的對話會被新的回答取代
-- **自動標題**：新對話第一輪回答完後，會用快速的小模型（目前是 Gemini 4 Hydrogen）在背景取一個簡短標題（手動改過名稱的不會被覆蓋）
-- 左側「專案」：
-  - 上傳多份 PDF／講義，提問時模型會自己挑需要的檔案讀，並註明出處
-  - **專案記憶**：每次在專案裡對話後，會在背景整理重點（使用者背景、結論、數值、待辦），
-    這個專案的每個新對話開頭都會帶上。可以在專案設定裡查看、修改、關閉自動更新，或「從所有對話重建」。
-    整理記憶用快速的小模型，額度消耗很少。
-    記憶最多 3000 字：超過時會自動請模型壓縮，壓不下來才截斷；手動編輯超過上限時無法儲存。
-  - **搜尋過去的專案對話**：專案裡每段對話都會另存一份紀錄到專案資料夾。
-    記憶裡沒有的細節（例如「之前說過的退火溫度」），模型需要時會自己挑相關的對話來讀，用不到時不花額度。
+- Windows 10 或 11（64 位元）
+- 下面至少一個來源，第一次打開時會帶你設定：
+
+| 來源 | 能做什麼 | 需要 |
+|---|---|---|
+| **Antigravity**（建議） | 讀寫檔案、執行程式、看影片、聽錄音、生圖 | Google 帳號 |
+| **Gemini 網頁版** | 聊天、讀檔、改文字檔。不能執行程式，單檔最多 20 MB | Google 帳號、Chrome |
+| **本地模型** | 聊天和簡單的工作，不用網路 | [Ollama](https://ollama.com) 或 [LM Studio](https://lmstudio.ai) |
+
+不用先裝 Python。電腦上沒有的話，Lumina 會問你要不要下載一份，只放在它自己的資料夾。
+
+## 安裝
+
+**方法一：下載壓縮檔**
+
+1. 到 [Releases](https://github.com/NaizOuO/Lumina/releases/latest) 下載 `Lumina-v….zip`。
+2. 在檔案上按右鍵 →「內容」，勾選最下面的「解除封鎖」，按確定。沒看到這個選項就跳過。
+3. 解壓縮到你要放的地方，例如 `文件\Lumina`。不要放在 `Program Files`，那裡不能寫入。
+4. 雙擊 `Lumina.cmd`。
+
+**方法二：一行指令**
+
+打開 PowerShell，貼上：
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/NaizOuO/Lumina/main/install.ps1 | iex"
+```
+
+會下載最新版，核對檢查碼，裝到 `%LOCALAPPDATA%\Programs\Lumina`，然後打開。兩種方法都不需要系統管理員權限。
+
+**跳出「Windows 已保護您的電腦」**：Lumina 是個人做的，沒有購買數位簽章，所以 Windows 不認得。程式碼都在這個網頁上可以看。確定要用的話，按「其他資訊」→「仍要執行」。
+
+## 第一次打開
+
+瀏覽器會打開 http://127.0.0.1:8765 ，這個網址只有你自己的電腦連得到。照畫面選一個來源就能開始：
+
+- **Antigravity**：按「安裝」會跑 Google 官方的安裝指令，裝完在瀏覽器登入 Google。
+- **Gemini 網頁版**：照畫面在 Chrome 加入 Lumina 的擴充功能，再登入帳號。**Google 的條款不允許用程式操作網頁版，不要用重要的帳號。**
+- **本地模型**：先打開 Ollama 或 LM Studio，再到設定填模型名稱。
+
+之後從桌面或開始功能表的捷徑打開。要關掉：設定 → 關於 →「關閉 Lumina」。只關網頁的話，它還會在背景執行。
 
 ## 更新
-開啟介面時會自動檢查有沒有新版本，有的話上方會出現「⬆ 有新版本」，按「更新」就會自動下載、換好並重新啟動。
-左下角也可以手動「檢查更新」。
 
-**更新只會換掉程式檔案，`data/` 資料夾（對話紀錄、專案、上傳的檔案、設定）永遠不會被動到。**
-更新途中失敗會自動還原成舊版。
+有新版時左上角的版本號會變成橘色，按下去就會更新並重新打開。你的對話、專案、設定不會被動到；更新失敗會自動換回舊版。
+
+## 解除安裝
+
+Windows 設定 → 應用程式 → 已安裝的應用程式 → Lumina →「解除安裝」。沒有列在那裡的話，雙擊 Lumina 資料夾裡的 `Uninstall.cmd`。
+
+預設會留下你的對話、專案、輸出檔案和設定；要一起刪就勾選，會移到資源回收筒。
+
+這些是分開裝的，要自己移除：
+
+- **Antigravity CLI**：程式在 `%LOCALAPPDATA%\agy`，它自己的對話紀錄在 `%USERPROFILE%\.gemini`。其他程式也在用的話不要刪。
+- **Chrome 擴充功能**：到 `chrome://extensions` 移除「Lumina」。
+- **Claude、Codex 的設定**：拿掉裡面的 `lumina`。
+
+## 主要功能
+
+- **專案**：放進多份 PDF，提問時會自己挑檔案讀並註明頁碼。對話的重點會整理成專案記憶，新對話也記得。
+- **Code**：選一個資料夾讓它寫程式。指令在沙盒裡執行，要離開沙盒才問你；每一輪都能復原。
+- **輸出檔案**：說「輸出成 PDF」或「存成 md」，檔案在右上角的「輸出」。
+- **範本**：常用的交辦存起來，下次填空就好。
+- **引文核對**：回答附了原話和頁碼時，程式會和原檔比對，對不上的會標出來。
+- **額度**：右上角是已用的比例和恢復時間，主帳、副帳一起看。快用完時會提醒，可以改用另一個帳號。
+- **語言**：設定 → 一般，有中文、English、日本語。
+
+## 副帳和多帳號（選用，預設關閉）
+
+設定 → 帳號與模型，打開「使用 Gemini 網頁版的額度」後，按左下角的帳號 →「新增副帳」。主帳加副帳最多 10 個，平常一次用一個，用完由你決定換哪一個。
+
+「多帳號同時進行」會讓每個副帳同時工作。**Google 不允許用多個帳號繞過額度限制，有人整個帳號因此被停用，主帳也可能受影響。** 要不要開由你決定。
+
+「額度不夠時」可以用自己的話寫怎麼分配，例如「主帳每週快用完時，審稿改用副帳，不用問我」。接上的 AI 助手會照著判斷，沒寫到的才問你。
+
+## 讓 Claude、Codex 使用 Lumina
+
+設定 → AI 助手，選你用的助手，把產生的內容貼過去。每個助手可以分開設成不能改檔，也可以單獨移除。
+
+給助手看的說明：[Claude](agents/claude.md)、[Codex](agents/codex.md)、[其他](agents/general.md)。
+
+## 檔案放在哪裡
+
+全部在 Lumina 自己的資料夾：
+
+| 資料夾 | 內容 |
+|---|---|
+| `data` | 對話、專案、附件、紀錄檔 |
+| `output` | AI 產生的檔案 |
+| `setting` | 設定、背景圖片、自己的範本 |
+| `components`、`runtime` | 同意後才下載的元件和 Python |
+
+換電腦：把整個資料夾複製過去就好；或在 設定 → 資料 建立備份，到新電腦匯入。
+
+你的訊息和附件會送到你選的來源（Google，或本機的模型）。Lumina 沒有自己的伺服器，只會連到 GitHub 檢查更新，可以在設定關掉。
 
 ## 打不開時
-- **跳出「無法啟動介面伺服器」或「系統找不到指定的檔案」**：通常是沒有安裝 Python。到 python.org 下載安裝，
-  第一個畫面勾選「Add python.exe to PATH」，裝完再雙擊 `啟動.vbs`。
-- **網頁開了但上方出現紅色提示「找不到 Antigravity CLI」**：還沒安裝 agy，或還沒登入。安裝後在終端機執行一次 `agy` 登入，
-  再雙擊 `關閉.bat`、`啟動.vbs` 重新啟動。
-- **其他錯誤**：查看 `data/server.log`。
 
-## 資料存放
-所有個人資料都放在 `data/`，第一次啟動時會自動建立：
-- `data/history/`：對話紀錄
-- `data/projects/`：專案（檔案、指示、記憶）
-- `data/workspace/uploads/`：對話中上傳的附件
-- `data/settings.json`：常駐指示
-
-另外兩個個人資料夾：
-- `output/`：AI 產生的檔案
-- `setting/`：設定（`config.json`，包含常駐指示與背景設定）與背景圖片（`images/`）、自己的範本（`recipes/`）
-
-- `components/`：使用者同意後才下載的元件（例如 Typst）
-
-`data/`、`output/`、`setting/`、`components/` 都不會進版本控制、不會被打包，也不會被更新覆蓋。
-
-## 讓其他 AI 助手使用 Lumina
-
-Claude、Codex 或其他支援 MCP 的 AI 助手，可以把長影片、大 PDF、審稿、寫程式的工作交給 Lumina。用的是你的 Antigravity 額度，不是那個助手的。
-
-| 你用的助手 | 說明與安裝 |
+| 情況 | 怎麼做 |
 |---|---|
-| Claude Code、Claude 桌面版 | [agents/claude.md](agents/claude.md) |
-| Codex、ChatGPT 桌面版 | [agents/codex.md](agents/codex.md) |
-| 其他 | [agents/general.md](agents/general.md) |
+| 雙擊後沒有反應 | 等 20 秒，再用瀏覽器打開 http://127.0.0.1:8765 |
+| 跳出「Lumina 沒有成功啟動」 | 視窗裡有原因，完整紀錄在 `data\server.log` |
+| 被「智慧型應用程式控制」擋下 | 照安裝的第 2 步解除封鎖，重新解壓縮；或改用方法二 |
+| 還沒登入、取不到模型 | 按左下角的帳號登入 |
+| 搬過資料夾，捷徑失效 | 雙擊 `Lumina.cmd`，到 設定 → 關於 重新建立捷徑 |
 
-- 派來的工作會出現在左側「🤝 派來的工作」，看得到是誰派的、進度，也能取消；完整過程在對話清單裡。
-- 要執行指令時會先問你，除非你在設定開了自動模式。
-- 使用時 Lumina 要開著。
+還是不行就到 [Issues](https://github.com/NaizOuO/Lumina/issues) 回報，附上 `data\server.log` 最後幾行。貼之前先看過，把個人資料拿掉。
 
-> **給 AI 助手**：先讀上面對應的那一份，不用讀這份 README。
+## 開發
 
-## 發布新版（開發者）
+只用 Python 標準函式庫，`python server.py` 就能跑。測試在 `dev/`，不連網、不花額度：`python -X utf8 dev/job_test.py`。改了介面文字要跑 `dev/i18n_test.py`。
+
+發布：合併到 `main` 之後 `python release.py 3.0.1 "更新內容"`。
+
+---
+
+## English
+
+Lumina is a local web interface for Gemini on Windows 10/11. It uses the quota you already have in Antigravity, Gemini web, or a local model.
+
+**Install:** download the zip from [Releases](https://github.com/NaizOuO/Lumina/releases/latest), right-click it → Properties → **Unblock**, extract it, and double-click `Lumina.cmd`. Or run this in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/NaizOuO/Lumina/main/install.ps1 | iex"
 ```
-python release.py 1.1.0 "更新內容第一行" "第二行"
-```
-會改 `version.py`、產生 `manifest.json` 與 `dist/Antigravity-UI-v1.1.0.zip`，然後 commit、tag、push 並建立 GitHub Release。
-大家的介面下次開啟時就會看到更新通知。
+
+Python is not required; Lumina offers to download its own copy. The app is not code-signed, so Windows may show a SmartScreen warning. On first start, choose a source and sign in. Automating Gemini web is against Google's terms, so don't use an important account for it.
+
+**Update:** click the orange version number. **Uninstall:** Windows Settings → Apps → Lumina, or run `Uninstall.cmd`. Your chats and files are kept unless you tick the box. **Language:** Settings → General.
+
+## 日本語
+
+Lumina は Windows 10/11 で動く、Gemini 用のローカル Web 画面です。Antigravity、Gemini ウェブ版、ローカルモデルの使用枠をそのまま使います。
+
+**インストール：** [Releases](https://github.com/NaizOuO/Lumina/releases/latest) から zip をダウンロードし、右クリック →「プロパティ」→「許可する」にチェックを入れてから展開し、`Lumina.cmd` をダブルクリックします。上の PowerShell コマンドでもインストールできます。
+
+Python は不要です（必要なら Lumina が専用のものをダウンロードします）。コード署名がないため、SmartScreen の警告が出ることがあります。初回起動時に使うものを選んでログインします。Gemini ウェブ版の自動操作は Google の規約で禁止されているため、重要なアカウントは使わないでください。
+
+**更新：** オレンジ色のバージョン番号をクリック。**アンインストール：** Windows の「設定」→「アプリ」→ Lumina、または `Uninstall.cmd`。会話とファイルは、チェックを入れない限り残ります。

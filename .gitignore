@@ -6,10 +6,12 @@ setting/
 # 使用者同意後才下載的元件（Typst 等）
 components/
 
-# 更新時的暫存、發布產物、分享用的壓縮檔
+# 電腦上沒有 Python 時，Lumina 自己下載的那一份
+runtime/
+
+# 更新時的暫存、發布產物
 update/
 dist/
-share.zip
 
 # Python
 __pycache__/

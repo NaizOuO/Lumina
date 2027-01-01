@@ -101,6 +101,7 @@ body.busy .acts{display:none}
 .edbtns button{border:1px solid var(--border);background:var(--panel);border-radius:6px;padding:3px 14px}
 .edbtns .s{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 #banner{background:var(--code);border-bottom:1px solid var(--border);border-left:4px solid var(--danger);padding:10px 16px;font-size:14px;white-space:pre-wrap}
+#banner button{margin-left:10px;border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:3px 12px;font-size:13.5px}
 /* 專案管理對話框 */
 #pdlg label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 #pdlg input[type=text]{width:100%;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:6px 8px;color:var(--text);font:inherit}
@@ -320,6 +321,8 @@ dialog.big[open]{display:flex;flex-direction:column;width:min(920px,94vw);height
 @media (max-width:640px){.sgrid{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:8px}#snav{flex-direction:row !important}}
 .srow{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
 .srow .sp{flex:1}
+.srow .ck{font-size:13px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#asText{background:var(--code);border-radius:8px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap;word-break:break-all;margin:6px 0}
 .srow button,#sdlg .seg button{font-size:13px;padding:3px 10px}
 .note{font-size:12px;color:var(--muted);margin:2px 0 8px}
 #bgList{border:1px solid var(--border);border-radius:8px;background:var(--bg);max-height:170px;overflow:auto;padding:4px}
@@ -435,8 +438,12 @@ body.area-code .chatonly{display:none}
 /* 點公式複製 LaTeX */
 .tex{cursor:copy;border-radius:4px}
 .tex:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
-/* 用量小工具（仿 Claude Code Usage Monitor） */
-#usageChip.umon,#usageChip{display:inline-flex;flex-direction:column;gap:1px;padding:3px 10px;line-height:1.25}
+/* 用量小工具（仿 Claude Code Usage Monitor）。用副帳時主帳也留著看：正在用的有刻度，另一個只有數字 */
+#usageChip{display:inline-flex;align-items:center;gap:12px;padding:3px 10px;line-height:1.25}
+.ucol{display:inline-flex;flex-direction:column;gap:1px}
+.ucol + .ucol{border-left:1px solid var(--border);padding-left:12px}
+.uname{font-size:11.5px;color:var(--muted)}
+.ucol.idle .uv,.ucol + .ucol .uv{min-width:0}
 .urow{display:flex;align-items:center;gap:7px;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .urow .ul{width:16px;color:var(--muted);text-align:left}
 .segs{display:inline-flex;gap:2px}
@@ -475,6 +482,12 @@ body.resizing{cursor:col-resize;user-select:none}
 .home .logo{width:64px;height:64px;border-radius:16px;box-shadow:0 10px 40px color-mix(in srgb,#FF7A45 45%,transparent);animation:float 5s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-6px)}}
 .home h1{font-size:26px;margin:18px 0 4px;font-weight:700;letter-spacing:.01em}
+.srcs{display:grid;gap:10px;text-align:left;margin:22px 0 10px}
+.src{display:flex;align-items:center;gap:16px;border:1px solid var(--border);background:var(--panel);border-radius:12px;padding:14px 16px}
+.src .grow{flex:1;min-width:0}.src p{margin:3px 0 0;font-size:14px}.src .note{font-size:13px}
+.src button{border:1px solid var(--border);background:none;border-radius:8px;padding:7px 18px;font-size:14px;white-space:nowrap}
+.src button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.src button:disabled{opacity:.5}
 .home .sub{color:var(--muted);font-size:13.5px;margin:0 0 22px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;text-align:left}
 .card{border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 90%,transparent);border-radius:12px;padding:12px 14px;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
@@ -731,6 +744,9 @@ body.resizing{cursor:col-resize;user-select:none}
       <div id="permBox"></div>
     </section>
     <section data-title="帳號與模型">
+      <h4>額度不夠時</h4>
+      <textarea data-key="quota_rule" class="sarea" maxlength="600" placeholder="例如：主帳每週快用完時，審稿和整理改用副帳，不用問我。寫程式還是用主帳，真的不夠再問。"></textarea>
+      <p class="note">派工作來的 AI 助手會照這個決定用哪個帳號，沒寫到的才問你。</p>
       <h4>主帳</h4>
       <div class="srow"><b>Antigravity 帳號</b><span class="sp"></span><span id="agyWho" class="note">…</span><button id="agySwitch">換帳號</button></div>
       <div class="srow"><b>Antigravity 版本</b><span class="sp"></span><span id="agyVer" class="note">…</span><button id="agyUpdate">檢查更新</button></div>
@@ -749,6 +765,12 @@ body.resizing{cursor:col-resize;user-select:none}
       <p class="note">Ollama：http://localhost:11434/v1　LM Studio：http://localhost:1234/v1</p>
       <div class="srow"><b>模型名稱</b><span class="sp"></span><input data-key="local_models" class="sinput" style="width:260px" placeholder="qwen3:8b, qwen3:14b"></div>
     </section>
+    <section data-title="AI 助手">
+      <p class="note">讓 Claude、Codex 把工作交給 Lumina，用的是你在 Gemini 的額度。</p>
+      <div id="asList"></div>
+      <div id="asSetup" hidden><div class="srow"><b id="asName"></b><span class="sp"></span><button id="asCopy">複製</button></div>
+        <pre id="asText"></pre><p class="note" id="asHow"></p></div>
+    </section>
     <section data-title="資料">
       <div class="srow"><b>清理舊對話和暫存</b><span class="sp"></span><button id="tidyOpen">整理</button></div>
       <div class="srow"><b>匯出目前對話</b><span class="sp"></span><button id="exportBtn">匯出成 Markdown</button></div>
@@ -761,8 +783,8 @@ body.resizing{cursor:col-resize;user-select:none}
     <section data-title="關於">
       <div class="srow"><b id="sVersion">Lumina</b><span class="sp"></span><span class="meta" id="sUpdText"></span><button id="sCheckUpd">檢查更新</button></div>
       <div class="srow"><b>開啟時檢查新版本</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="update_check"><i></i></label></div>
-      <div class="srow"><b>桌面捷徑</b><span class="sp"></span><span class="meta" id="sShortcutText"></span><button id="sShortcut">建立</button></div>
-      <div class="srow"><button id="sReadme">說明文件</button><button id="sGithub">GitHub</button></div>
+      <div class="srow"><b>桌面和開始功能表的捷徑</b><span class="sp"></span><span class="meta" id="sShortcutText"></span><button id="sShortcut">建立</button></div>
+      <div class="srow"><button id="sReadme">說明文件</button><button id="sGithub">GitHub</button><span class="sp"></span><button id="sQuit">關閉 Lumina</button><button id="sRemove">解除安裝</button></div>
     </section>
   </div>
   </div>
@@ -772,8 +794,8 @@ body.resizing{cursor:col-resize;user-select:none}
   <div id="tBody"></div>
 </dialog>
 <dialog id="scdlg">
-  <h3 style="margin-top:0">建立桌面捷徑</h3>
-  <p>在桌面建立 Lumina 的捷徑？</p>
+  <h3 style="margin-top:0">建立捷徑</h3>
+  <p>在桌面和開始功能表建立 Lumina 的捷徑？</p>
   <div class="r"><button id="scNo">不用</button><button id="scYes">建立</button></div>
 </dialog>
 <dialog id="updlg">
@@ -1164,6 +1186,7 @@ async function runTurn(text, files, fork){
           if (ev.conversation_id){ rekey(ev.conversation_id); loadHistory(); }
           if (planned && !ev.error) showPlanCard(a);
           if (ev.error && !reply){ a.bubble.innerHTML = `<div class="err">${escapeHtml(ev.error)}</div>`; }
+          if (ev.quota_out) showQuotaOut(a);
           if (ev.web_halt === "agy") webHandover = true;
           if (ev.model_gone){ a.meta.textContent = ""; loadModels(true); }   // 模型被拿掉：重抓清單，自動改選可用的模型
         }
@@ -1780,6 +1803,10 @@ async function loadModels(refresh = true, cached = false){
     if (!j.models.length && families.length) return;          // 背景重抓失敗：保留目前的清單，不要清掉
     $("#banner").hidden = !j.error; $("#banner").textContent = j.error ? "⚠ " + j.error : "";
     families = groupModels(j.models);
+    if (needSetup !== !!j.setup){
+      needSetup = !!j.setup; if (needSetup) await loadReady();
+      if (!convId && $("#empty")){ $("#list").innerHTML = emptyState(); fillHome(); }
+    }
     if (saved.startsWith("web:")){            // 網頁版：以前存的沒有思考程度；關掉或登出時整組不在，都不是下架
       const f = families.find(x => x.key === saved.replace(/-(low|medium|high|xhigh|max)$/, ""));
       if (!f) saved = ""; else if (!f.variants.some(v => v.id === saved)) saved = f.variants[0].id;
@@ -1790,7 +1817,7 @@ async function loadModels(refresh = true, cached = false){
       if (!groups.has(f.group)){ const g = document.createElement("optgroup"); g.label = f.group; groups.set(f.group, g); sel.appendChild(g); }
       const o = document.createElement("option"); o.value = f.key; o.textContent = f.name; groups.get(f.group).appendChild(o);
     }
-    if (!families.length){ sel.innerHTML = `<option value="">（取不到模型清單，用預設）</option>`; return; }
+    if (!families.length){ sel.innerHTML = `<option value="">${needSetup ? "（還沒有模型）" : "（取不到模型清單，用預設）"}</option>`; return; }
     if (!setModel(saved)){
       // 上次選的模型已經下架（例如 12 月 Gemini 3.8 Flash 退役）：改用伺服器建議的同系列替代模型
       if (!setModel(j.replace) && !setModel(j.default)) setModel(families[0].variants[0].id);
@@ -1850,53 +1877,68 @@ function countdown(iso){
   const s = Math.max(0, (new Date(iso) - Date.now()) / 1000);
   return s < 3600 ? `${Math.max(1, Math.round(s / 60))}分` : s < 86400 ? `${Math.round(s / 3600)}時` : `${Math.round(s / 86400)}天`;
 }
+const usageRows = buckets => [["5h", "5h"], ["7d", "weekly"]].map(([label, w]) => [label, buckets.find(x => x.window === w)]).filter(([, b]) => b);
+// 副帳的用量換成跟主帳一樣的格式
+const slotBuckets = s => [["5h", "h5"], ["weekly", "week"]].filter(([, k]) => s.usage[k] != null || (k === "h5" && s.limited_until)).map(([window, k]) => {
+  const out = k === "h5" && s.limited_until, at = out ? s.limited_until : s.usage[k + "_reset"], past = at && at * 1000 < Date.now();
+  return {window, remaining_fraction: past ? 1 : out ? 0 : Math.max(0, 1 - s.usage[k] / 100), reset_time: at && !past ? new Date(at * 1000).toISOString() : ""};
+});
+function usageCol(name, rows, idle){
+  return `<span class="ucol${idle ? " idle" : ""}">` + (name ? `<span class="uname">${name}</span>` : "") + rows.map(([label, b]) => {
+    const used = Math.min(100, Math.max(0, Math.round((1 - leftOf(b)) * 100)));
+    const filled = used > 0 ? Math.max(1, Math.round(used / 10)) : 0, hot = used >= 85 ? " hot" : "";
+    const segs = idle ? "" : `<span class="segs">` + Array.from({length:10}, (_, i) => `<i class="${i < filled ? "f" + hot : ""}"></i>`).join("") + `</span>`;
+    return `<span class="urow"><span class="ul">${label}</span>${segs}<span class="uv${hot}">${used}%${b.reset_time ? ` · ${countdown(b.reset_time)}` : ""}</span></span>`;
+  }).join("") + (rows.length ? "" : `<span class="urow">用量不明</span>`) + `</span>`;
+}
 function paintUsage(){
   const chip = $("#usageChip");
   if (!usage){ chip.innerHTML = `<span class="ulabel">用量</span>`; return; }
-  const pools = poolsOf(currentModel());
-  if (onWeb() && curSlot()){
-    const s = curSlot(), l = slotLeft(s), w = s.usage.week == null ? null : Math.round(100 - s.usage.week);
-    chip.innerHTML = `<span class="ulabel">副帳 ${s.slot}${l == null ? "" : ` · 5 小時剩 ${l}%`}${w == null ? "" : ` · 每週剩 ${w}%`}</span>`; chip.title = ""; return;
+  const s = onWeb() ? curSlot() : null;
+  if (s){                                 // 用副帳：主帳（Antigravity）也一起顯示
+    const g = usage.groups.find(x => /gemini/i.test(x.name));
+    chip.innerHTML = (g ? usageCol("主帳", usageRows(g.buckets), true) : "") + usageCol(`副帳 ${s.slot}`, usageRows(slotBuckets(s)));
+    chip.title = "已用比例與重置倒數（點開看詳細）";
+    if ($("#udlg").open) paintUsageDialog();
+    return;
   }
+  const pools = poolsOf(currentModel());
   if (!pools.length){ chip.innerHTML = `<span class="ulabel">${currentModel().startsWith("local:") ? "本地 · 不計額度" : "用量"}</span>`; chip.title = ""; return; }
   const rows = [];
   for (const gi of pools){
     const g = usage.groups[gi], tag = pools.length > 1 ? (/argon/i.test(g.name) ? "A·" : "G·") : "";
-    for (const [label, w] of [["5h", "5h"], ["7d", "weekly"]]){ const b = g.buckets.find(x => x.window === w); if (b) rows.push([tag + label, b]); }
+    rows.push(...usageRows(g.buckets).map(([label, b]) => [tag + label, b]));
   }
   const g = {name: pools.map(i => usage.groups[i].name).join(" ＋ ")};
-  chip.innerHTML = rows.filter(([, b]) => b).map(([label, b]) => {
-    const used = Math.min(100, Math.max(0, Math.round((1 - leftOf(b)) * 100)));
-    const filled = used > 0 ? Math.max(1, Math.round(used / 10)) : 0, hot = used >= 85 ? " hot" : "";
-    const segs = Array.from({length:10}, (_, i) => `<i class="${i < filled ? "f" + hot : ""}"></i>`).join("");
-    return `<span class="urow"><span class="ul">${label}</span><span class="segs">${segs}</span><span class="uv${hot}">${used}% · ${countdown(b.reset_time)}</span></span>`;
-  }).join("");
+  chip.innerHTML = usageCol("", rows);
   chip.title = `${g.name}：已用比例與重置倒數（點開看詳細）`;
   if ($("#udlg").open) paintUsageDialog();
 }
 setInterval(paintUsage, 30 * 1000);              // 倒數每 30 秒更新
 setInterval(() => { if (!running) refreshUsage(); }, 5 * 60 * 1000);   // 用量每 5 分鐘重抓
 function paintUsageDialog(){
-  const body = $("#ubody");
-  if (!usage){ body.textContent = "讀取失敗，請按重新整理。"; return; }
-  const cur = poolsOf(currentModel());
+  const body = $("#ubody"), subs = web && web.on ? web.slots.filter(s => !s.empty) : [];
+  if (!usage && !subs.length){ body.textContent = "讀取失敗，請按重新整理。"; return; }
+  const cur = poolsOf(currentModel()), using = onWeb() ? curSlot() : null;
   body.innerHTML = "";
-  usage.groups.forEach((g, gi) => {
+  const all = [...(usage ? usage.groups : []).map((g, i) => ({...g, name:(subs.length ? T("主帳") + " · " : "") + g.name, on:cur.includes(i)})),
+               ...subs.map(s => ({name:`${T("副帳")} ${s.slot} · ${s.name || s.email.split("@")[0]}`, buckets:slotBuckets(s), on:s === using}))];
+  all.forEach(g => {
     const d = document.createElement("div"); d.className = "ugroup";
     d.innerHTML = `<h4></h4><div class="d"></div>`;
-    d.querySelector("h4").textContent = g.name + (cur.includes(gi) ? "（目前模型）" : "");
-    d.querySelector(".d").textContent = g.description || "";
+    d.querySelector("h4").textContent = g.name + (g.on ? T("（使用中）") : "");
+    d.querySelector(".d").textContent = g.description || (g.buckets.length ? "" : "用量不明");
     for (const b of g.buckets){
       const p = pct(leftOf(b));
       const x = document.createElement("div"); x.className = "ubar";
       x.innerHTML = `<div class="l"><span></span><b>${p}%</b></div><div class="t"><div class="f${p < 20 ? " low" : ""}" style="width:${p}%"></div></div><div class="r"></div>`;
       x.querySelector("span").textContent = b.window === "5h" ? "5 小時額度" : b.window === "weekly" ? "每週額度" : b.name;
-      x.querySelector(".r").textContent = `完全恢復時間：${localTime(b.reset_time)}`;
+      x.querySelector(".r").textContent = b.reset_time ? `完全恢復時間：${localTime(b.reset_time)}` : "";
       d.appendChild(x);
     }
     body.appendChild(d);
   });
-  if (usage.description){ const n = document.createElement("p"); n.className = "meta"; n.textContent = usage.description; body.appendChild(n); }
+  if (usage && usage.description){ const n = document.createElement("p"); n.className = "meta"; n.textContent = usage.description; body.appendChild(n); }
 }
 $("#usageChip").onclick = () => { paintUsageDialog(); $("#udlg").showModal(); refreshUsage(); };
 $("#uRefresh").onclick = () => { $("#ubody").textContent = "讀取中…"; refreshUsage(); };
@@ -2271,14 +2313,14 @@ $("#verBadge").onclick = () => updInfo?.available ? openUpdateDialog() : checkUp
 /* ---------- 桌面捷徑 ---------- */
 async function createShortcut(){
   const r = await post("/api/shortcut/create", {});
-  alert(r.ok ? `已在桌面建立捷徑：\n${r.path}` : r.message);
+  toast(r.ok ? "已建立捷徑" : r.message);
   paintShortcutLink(r.ok);
 }
-function paintShortcutLink(exists){ $("#sShortcut").textContent = exists ? "重新建立桌面捷徑" : "建立桌面捷徑"; }
+function paintShortcutLink(exists){ $("#sShortcut").textContent = exists ? "重新建立" : "建立"; }
 async function checkShortcut(){
   let s; try { s = await (await fetch("/api/shortcut")).json(); } catch { return; }
   paintShortcutLink(s.exists);
-  if (!s.exists && s.prompt) $("#scdlg").showModal();   // 第一次開啟：詢問要不要建立
+  if (!s.exists && s.prompt && !needSetup) $("#scdlg").showModal();   // 第一次開啟：詢問要不要建立
 }
 const noMorePrompt = () => post("/api/settings", {shortcut_prompt:false});
 $("#scYes").onclick = async () => { $("#scdlg").close(); await noMorePrompt(); createShortcut(); };
@@ -2300,7 +2342,7 @@ $("#updGo").onclick = async () => {
     await new Promise(ok => setTimeout(ok, 1000));
     try { const v = await (await fetch("/api/version")).json(); if (v.boot !== before){ location.reload(); return; } } catch {}
   }
-  alert("新版已經裝好，但伺服器沒有自動重新啟動。請雙擊「啟動.vbs」。");
+  alert("新版已經裝好，但伺服器沒有自動重新啟動。請雙擊「Lumina.cmd」。");
 };
 $("#projChip").onclick = () => area === "code" ? openLumina() : openProjectDialog();
 
@@ -2390,7 +2432,49 @@ function emptyState(){
       <button onclick="openProjectDialog()">檔案與指示</button></div></div>`;
 }
 /* ---------- 一般對話首頁：問候、最近的對話（打開 AI 都有目的，不放快速開始卡片和小技巧） ---------- */
+/* 第一次打開、還沒有任何模型可以用時的開始畫面 */
+let needSetup = false, ready = {agy:"ok", web:false, local:false};
+async function loadReady(){ try { ready = await (await fetch("/api/ready")).json(); } catch {} }
+function setupHtml(){
+  const row = (name, does, note, btn, act, main) => `<div class="src"><div class="grow"><b>${name}</b><p>${does}</p>${note ? `<p class="note">${note}</p>` : ""}</div><button class="${main ? "primary" : ""}" onclick="${act}">${btn}</button></div>`;
+  return `<div id="empty" class="home setup1">
+    <img class="logo" src="/icon.png" alt="">
+    <h1>選一個開始</h1>
+    <div class="srcs">
+      ${row("Antigravity", "讀寫檔案、執行程式、看影片、聽錄音都可以。用 Google 帳號登入。", "", ready.agy === "signed_out" ? "登入" : "安裝", ready.agy === "signed_out" ? "setupLogin()" : "setupAgy(this)", true)}
+      ${row("Gemini 網頁版", "用電腦上的 Chrome，可以聊天、讀檔、改文字檔，不能執行程式。", "Google 的條款不允許用程式操作網頁版，不要用重要的帳號。", "使用", "setupWeb()")}
+      ${row("本地模型", "在自己的電腦上跑，不用帳號。要先安裝 Ollama 或 LM Studio。", "", "設定", "setupLocal()")}
+    </div>
+    <p class="note" id="setupState" aria-live="polite"></p></div>`;
+}
+function setupWatch(msg, done){                  // 等使用者在別的視窗裝好、登入好
+  clearInterval(setupWatch.t); const say = t => { if ($("#setupState")) $("#setupState").textContent = t; }; say(msg);
+  const until = Date.now() + 15 * 60e3;
+  setupWatch.t = setInterval(async () => {
+    if (Date.now() > until || !needSetup){ clearInterval(setupWatch.t); say(""); return; }
+    await loadReady();
+    if (done()){ clearInterval(setupWatch.t); await loadModels(true); refreshUsage(); loadWho(); }
+  }, 4000);
+}
+async function setupAgy(b){
+  b.disabled = true;
+  const r = await post("/api/agy_install", {});
+  if (!r.ok && ready.agy === "missing"){ b.disabled = false; toast(r.message); return; }
+  setupWatch("安裝視窗已經打開。裝好後會跳出 Google 登入頁，登入完這裡會自動繼續。", () => ready.agy === "ok");
+}
+async function setupLogin(){
+  const r = await post("/api/agy_account/switch", {});
+  if (!r.ok){ toast(r.message); return; }
+  setupWatch("在瀏覽器登入後，這裡會自動繼續。", () => ready.agy === "ok");
+}
+const setupLocal = () => { setupWatch("", () => ready.local); openPrefs("帳號與模型"); };
+async function setupWeb(){
+  savedPrefs = await post("/api/settings", {web_on:true}); prefs = {...savedPrefs};
+  $("#acctPop").hidden = false; $("#acctBtn").setAttribute("aria-expanded", "true");
+  setupWatch("", () => ready.web); startLogin(0);
+}
 function homeHtml(){
+  if (needSetup) return setupHtml();
   const h = new Date().getHours();
   const hello = h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
   const day = new Date().toLocaleDateString(LOC, {month:"long", day:"numeric", weekday:"long"});
@@ -2455,10 +2539,11 @@ const FOLDER_NAMES = {output:"輸出（output）", images:"背景圖片（settin
 async function loadAgyWho(){
   let r; try { r = await (await fetch("/api/agy_account")).json(); } catch { return null; }
   $("#agyWho").textContent = r.phase === "waiting" ? "等你在瀏覽器登入…" : r.email || (r.email === "" ? "沒有登入" : "查不到");
-  $("#agySwitch").textContent = r.email ? "換帳號" : "登入"; $("#agySwitch").disabled = r.phase === "waiting";
+  $("#agySwitch").textContent = r.email ? "換帳號" : ready.agy === "missing" ? "安裝" : "登入"; $("#agySwitch").disabled = r.phase === "waiting";
   return r;
 }
 $("#agySwitch").onclick = async () => {
+  if (ready.agy === "missing"){ $("#sdlg").close(); needSetup = true; setupAgy($("#agySwitch")); return; }
   if ($("#agySwitch").textContent === "換帳號" && !confirm("換 Antigravity 帳號？\n\n會先登出目前的帳號，再打開 Google 登入頁。沒有完成登入前，Lumina 不能回答。")) return;
   const r = await post("/api/agy_account/switch", {}); if (!r.ok){ toast(r.message); return; }
   for (let i = 0; i < 160; i++){
@@ -2519,7 +2604,7 @@ function paintPop(){
   h.appendChild(avatar(m, agyLeft("5h"), 58));
   g.appendChild(el("div", "em", "主帳，Antigravity")); g.appendChild(el("div", "nm", m.name || T("尚未登入"))); if (m.email) g.appendChild(el("div", "em", m.email));
   if (m.email) g.appendChild(leftText(agyLeft("5h"), agyLeft("weekly")));
-  h.appendChild(g); h.appendChild(btn(m.email ? "換帳號" : "登入", () => $("#agySwitch").click())); p.appendChild(h);
+  h.appendChild(g); h.appendChild(btn(ready.agy === "missing" ? "安裝" : m.email ? "換帳號" : "登入", () => $("#agySwitch").click())); p.appendChild(h);
   if (web && !web.on) return;
   const t = el("h5", "", web && web.multi ? "副帳，同時進行中" : "副帳");
   if (web && web.slots.some(s => !s.empty)) t.appendChild(btn("重新讀取", async () => { await webDo("scan", {}, "讀取帳號中…"); for (const s of web.slots.filter(x => !x.empty && x.state === "ok")) await webDo("refresh", {slot:s.slot}, `讀取副帳 ${s.slot} 的用量…`); loadModels(false, true); }));
@@ -2576,11 +2661,19 @@ async function loadWeb(){
   try { web = await (await fetch("/api/web/state")).json(); } catch { return; }
   paintAcct();
 }
-async function loadWho(){ const r = await loadAgyWho(); if (r && typeof r.email === "string") agyWho = r.email; await loadWeb(); }
+async function loadWho(){ loadReady(); const r = await loadAgyWho(); if (r && typeof r.email === "string") agyWho = r.email; await loadWeb(); }
 $("#acctBtn").onclick = e => { e.stopPropagation(); const p = $("#acctPop"); p.hidden = !p.hidden; $("#acctBtn").setAttribute("aria-expanded", String(!p.hidden)); if (!p.hidden){ paintPop(); loadWeb(); } };
 document.addEventListener("click", e => { const p = $("#acctPop"); if (!p.hidden && !e.composedPath().includes(p)){ p.hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#acctPop").hidden){ $("#acctPop").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); $("#acctBtn").focus(); } });
 setInterval(() => { if (acctSetup && !acctBusy && !$("#acctPop").hidden){ const was = web && web.online; loadWeb().then(() => { if (!was && web && web.online) webDo("login", {slot:setupSlot()}); }); } }, 3000);
+// 主帳用完：有副帳能用就給一個按鈕，帶著前文接著做
+function showQuotaOut(a){
+  const s = freeSlot(), to = subModel(); if (!s || !to) return;
+  const d = el("div", "weblimit"), r = el("div", "rowb"), b = el("button", "go", `改用副帳 ${s.slot} 繼續`);
+  d.append(el("div", "", "副帳用的是網頁版，不能執行指令。"), r); r.append(b);
+  b.onclick = () => { if (curRun()) return; d.remove(); setModel(to); store.set("model", currentModel()); paintUsage(); paintAcct(); runTurn("接著完成上面的工作。", [], null); };
+  a.el.insertBefore(d, a.meta); scrollDown();
+}
 // 副帳用完：停下來讓使用者選，按了才換
 function showWebLimit(a, ev, st){
   const d = el("div", "weblimit"); d.appendChild(el("div", "", ev.message));
@@ -3279,9 +3372,38 @@ async function paintPerms(){
     box.appendChild(d);
   }
 }
+/* 設定 → AI 助手：產生可以貼上的設定，每個助手各自一個通行碼 */
+async function paintAssistants(items){
+  if (!items) try { items = (await (await fetch("/api/assistants")).json()).items; } catch { return; }
+  const box = $("#asList"); box.innerHTML = "";
+  const act = async (id, a, value) => { const r = await post("/api/assistants", {id, act:a, value}); if (!r.ok) toast(r.message); else paintAssistants(r.items); return r; };
+  for (const x of items){
+    const row = el("div", "srow"), b = (t, fn) => { const k = el("button", "", t); k.onclick = fn; row.append(k); };
+    row.append(el("b", "", x.name), el("span", "sp"));
+    if (x.added){
+      row.append(el("span", "note", x.used ? `上次使用 ${fmtTime(x.used)}` : "還沒有連上過"));
+      const l = el("label", "ck"), c = el("input"); c.type = "checkbox"; c.checked = x.read_only; c.onchange = () => act(x.id, "read_only", c.checked);
+      l.append(c, document.createTextNode(T("不能改檔"))); row.append(l);
+    }
+    b(x.added ? "看設定" : "接上", async () => {
+      const r = await act(x.id, "add"); if (!r.ok) return;
+      $("#asSetup").hidden = false; $("#asName").textContent = x.name; $("#asText").textContent = r.text; $("#asHow").textContent = r.how;
+    });
+    if (x.added) b("移除", async () => { const r = await act(x.id, "remove"); if (r.ok){ $("#asSetup").hidden = false; $("#asName").textContent = `${T(x.name)}：${T("已移除，那邊的設定要自己拿掉")}`; $("#asText").textContent = r.undo; $("#asHow").textContent = ""; } });
+    box.append(row);
+  }
+}
+$("#asCopy").onclick = async () => { await navigator.clipboard.writeText($("#asText").textContent); toast("已複製"); };
+const shutDown = async path => {
+  let r = await post(path, {});
+  if (r.busy){ if (!confirm("還有回答或工作在進行，要停下來嗎？")) return; r = await post(path, {force:true}); }
+  if (r.ok && path.endsWith("quit")) document.body.innerHTML = `<div id="empty"><h2>${T("Lumina 已關閉")}</h2></div>`;
+};
+$("#sQuit").onclick = () => shutDown("/api/quit");
+$("#sRemove").onclick = () => shutDown("/api/uninstall");
 async function openPrefs(section){
   await loadPrefs(); fillDefaultModel(); paintPrefs(); await paintBgList();
-  checkUpdate(false); loadAgyVer(); loadAgyWho(); paintComponents(); paintPerms(); loadWeb().then(paintWebMine);
+  checkUpdate(false); loadAgyVer(); loadAgyWho(); paintComponents(); paintPerms(); paintAssistants(); loadWeb().then(paintWebMine);
   if (!$("#sdlg").open) $("#sdlg").showModal();
   if (section || !$("#snav .on")) showPrefs(section);
 }
@@ -3398,26 +3520,31 @@ $("#list").addEventListener("click", e => {
 });
 
 /* 額度不足提醒 */
-const warned = new Set();
+// 同一段額度只提醒一次，到恢復之前都不再出現（重新整理頁面也一樣）
+const quotaSeen = () => { try { return JSON.parse(store.get("quotaSeen", "{}")); } catch { return {}; } };
+const subModel = () => { const f = families.find(x => x.key.startsWith("web:neon")) || families.find(x => x.key.startsWith("web:")); return f && (f.variants.find(v => v.level === "high") || f.variants[0]).id; };
+const freeSlot = () => web && web.on && web.slots.find(s => !s.empty && s.state === "ok" && !s.limited_until && (slotLeft(s) ?? 100) > 0 && (web.multi || s.current));
 function checkQuota(reset){
-  if (reset) warned.clear();
-  const th = +(savedPrefs.quota_warn ?? 15);
-  if (!usage || !th) return;
-  for (const g of poolsOf(currentModel()).map(i => usage.groups[i])) for (const b of g.buckets){
+  const th = +(savedPrefs.quota_warn ?? 15), seen = reset ? {} : quotaSeen(), s = onWeb() ? curSlot() : null;
+  if (!th) return;
+  const pools = s ? [{name:`副帳 ${s.slot}`, buckets:slotBuckets(s)}] : usage ? poolsOf(currentModel()).map(i => usage.groups[i]).map(g => ({...g, name:/gemini/i.test(g.name) ? "主帳" : g.name})) : [];
+  for (const g of pools) for (const b of g.buckets){
     const left = Math.round(leftOf(b) * 100), key = g.name + b.window;
-    if (left < th && !warned.has(key)){
-      warned.add(key);
-      $("#banner").hidden = false;
-      $("#banner").textContent = `⚠ ${g.name} 的${b.window === "5h" ? " 5 小時" : "每週"}額度只剩 ${left}%（${localTime(b.reset_time)} 完全恢復）。可以改用另一組模型，或先存好重要的對話。`;
-    }
+    if (left >= th || new Date(seen[key] || 0) >= new Date(b.reset_time || 0) && seen[key]) continue;
+    seen[key] = b.reset_time || new Date(Date.now() + 3600e3).toISOString(); store.set("quotaSeen", JSON.stringify(seen));
+    const box = $("#banner"), to = !s && freeSlot() && subModel(); box.hidden = false; box.textContent = "";
+    box.append(el("span", "", `⚠ ${g.name} 的${b.window === "5h" ? " 5 小時" : "每週"}額度只剩 ${left}%` + (b.reset_time ? `，${localTime(b.reset_time)} 恢復` : "")));
+    const add = (t, fn) => { const x = el("button", "", t); x.onclick = () => { box.hidden = true; fn(); }; box.append(x); };
+    if (to) add(`改用副帳 ${freeSlot().slot}`, () => { setModel(to); store.set("model", currentModel()); paintUsage(); paintAcct(); });
+    add("知道了", () => {});
   }
 }
 
 loadPrefs().then(() => { if (savedPrefs.update_check !== false) checkUpdate(false); else checkVersionOnly(); });
-loadModels(false, true).then(() => { refreshUsage(); loadModels(true); });
+loadModels(false, true).then(() => { refreshUsage(); loadModels(true); checkShortcut(); });
 paintAcct(); loadWeb(); loadWho();
 loadProjects().then(() => { if (!convId && $("#empty")) { $("#list").innerHTML = emptyState(); fillHome(); } });
-setArea(area, true); checkShortcut(); $("#input").focus();
+setArea(area, true); $("#input").focus();
 if (sessionStorage.getItem("openPrefs")){ sessionStorage.removeItem("openPrefs"); openPrefs(); }
 </script>
 <script>

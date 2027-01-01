@@ -1,6 +1,6 @@
 ---
 name: lumina
-description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigravity 額度）。長影片、錄音、大 PDF、很多檔案、審稿、第二意見、發想、有驗收方式的程式實作時使用；使用者說「交給 Lumina」「叫 carbon」「讓 Gemini 看」或提到以前在 Lumina 討論過的事時也使用。不用於小修改和你已經讀過的檔案。
+description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Gemini 的額度）。長影片、錄音、大 PDF、很多檔案、審稿、第二意見、發想、有驗收方式的程式實作時使用；使用者說「交給 Lumina」「叫 carbon」「讓 Gemini 看」或提到以前在 Lumina 討論過的事時也使用。不用於小修改和你已經讀過的檔案。
 ---
 
 # Codex／GPT 怎麼用 Lumina
@@ -28,18 +28,9 @@ description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigrav
 
 ## 安裝（使用者做一次）
 
-加進 `~/.codex/config.toml`（路徑換成自己的）。Codex CLI、IDE 外掛和 ChatGPT 桌面版共用這一份；ChatGPT 網頁版接不到本機工具。
+到 Lumina 的 設定 → AI 助手，按「Codex」旁邊的「接上」，把產生的內容貼到 `~/.codex/config.toml` 最後面，再重開。路徑都已經填好。以前接過的，先刪掉舊的 `[mcp_servers.lumina]`。
 
-```toml
-[mcp_servers.lumina]
-command = 'C:\路徑\python.exe'
-args = ['C:\路徑\Lumina\tools\claude_bridge_mcp.py']
-tool_timeout_sec = 660
-
-[mcp_servers.lumina.env]
-PYTHONUTF8 = "1"
-LUMINA_WAIT = "600"
-```
+Codex CLI、IDE 外掛和 ChatGPT 桌面版共用這一份；ChatGPT 網頁版接不到本機工具。
 
 `LUMINA_WAIT` 要比 `tool_timeout_sec` 小。設好重開後，`lumina_result` 說明裡的等待上限會跟著變成 600 秒。
 

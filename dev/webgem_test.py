@@ -31,7 +31,7 @@ def check(label, got, want=True):
         fails.append(f"{label}：得到 {str(got)[:500]!r}，應該是 {want!r}")
 
 
-tmp = tempfile.TemporaryDirectory(prefix="lumina_web_", dir=Path.home() if "\\appdata" in tempfile.gettempdir().lower() else None)
+tmp = tempfile.TemporaryDirectory(prefix="lumina_web_")
 T = Path(tmp.name).resolve()
 server.DATA = T
 server.PROJECTS = recipes.PROJECTS = T / "projects"

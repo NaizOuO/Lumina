@@ -1,6 +1,6 @@
 ---
 name: lumina
-description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigravity 額度）。長影片、錄音、大 PDF、很多檔案、審稿、第二意見、發想、有驗收方式的程式實作時使用；使用者說「交給 Lumina」「叫 carbon」「讓 Gemini 看」或提到以前在 Lumina 討論過的事時也使用。
+description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Gemini 的額度）。長影片、錄音、大 PDF、很多檔案、審稿、第二意見、發想、有驗收方式的程式實作時使用；使用者說「交給 Lumina」「叫 carbon」「讓 Gemini 看」或提到以前在 Lumina 討論過的事時也使用。
 ---
 
 # Claude 怎麼用 Lumina
@@ -29,21 +29,10 @@ description: 把工作交給使用者電腦上的 Lumina（Gemini，用 Antigrav
 
 ## 安裝（使用者做一次）
 
-Claude Code，在終端機執行（路徑換成自己的）：
+到 Lumina 的 設定 → AI 助手，按「Claude Code」或「Claude 桌面版」旁邊的「接上」，照畫面貼上，再重開。路徑都已經填好。
 
-```powershell
-claude mcp add lumina --scope user --env PYTHONUTF8=1 -- "C:\路徑\python.exe" "C:\路徑\Lumina\tools\claude_bridge_mcp.py"
-```
-
-桌面版寫在 `claude_desktop_config.json` 的 `mcpServers`，再重開：
-
-```json
-"lumina": {
-  "command": "C:\\路徑\\python.exe",
-  "args": ["C:\\路徑\\Lumina\\tools\\claude_bridge_mcp.py"],
-  "env": {"PYTHONUTF8": "1"}
-}
-```
+- Claude Code：一行指令，貼到終端機執行。以前接過的先執行 `claude mcp remove lumina --scope user`。
+- 桌面版：把 `lumina` 那一項加進 `claude_desktop_config.json` 的 `mcpServers`。
 
 設定檔位置：Microsoft Store 版在 `%LOCALAPPDATA%\Claude-Data\claude_<一串字>\`，一般安裝版在 `%APPDATA%\Claude\`。
 
