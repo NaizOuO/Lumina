@@ -120,7 +120,7 @@ bridge.get = lambda *a, **k: 1 / 0
 notes = {t["name"]: t.pop("annotations") for t in bridge.tools()}
 bridge.get = real_get
 check("只有讀資料的工具標成唯讀", {k for k, v in notes.items() if v["readOnlyHint"]},
-      {"lumina_result", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"})
+      {"lumina_result", "lumina_accounts", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"})
 check("沒有沙盒或問不到：回答授權標成有風險", [k for k, v in notes.items() if v["destructiveHint"]], ["lumina_approve"])
 check("連線說明前 512 字講完重點", all(x in bridge.INSTRUCTIONS[:512] for x in ("lumina_ask", "lumina_result", "先問使用者", "不要重送")))
 import model_guide                       # noqa: E402
@@ -138,7 +138,7 @@ desc = json.dumps([{k: v for k, v in t.items() if k != "annotations"} for t in b
 check("工具說明有列出範本", "問答（題目*、範圍）" in desc)
 check("壞掉的範本不列進說明", "壞的" in desc, False)
 check("每個工具都有對應的程式", {t["name"] for t in bridge.tools()}, set(bridge.CALLS))
-check("工具說明不超過 4,900 字（範本清單另計）", len(desc) - sum(len(recipes.usage(r)) for r in recipes.everywhere()) < 4900)
+check("工具說明不超過 5,400 字（範本清單另計）", len(desc) - sum(len(recipes.usage(r)) for r in recipes.everywhere()) < 5400)
 
 tmp.cleanup()
 print(f"{count} 項檢查，{len(fails)} 項失敗")

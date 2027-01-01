@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Gemini 網頁版額度：三格副帳（照順序用）、派送訊息給擴充功能、用量與可用模型。
+"""Gemini 網頁版額度：副帳（照順序用）、派送訊息給擴充功能、用量與可用模型。
 
 - 帳號由使用者自己在 Lumina 專用的 Chrome 登入，這裡不碰密碼、cookie。
-- 一次只送一則。送出後結果不明就回報 uncertain，絕不自動重送。
-- 目前這格用完時停下來，由使用者按一下才換下一格。
+- 送出後結果不明就回報 uncertain，絕不自動重送。
+- 平常一次只送一則；目前這格用完時停下來，由使用者按一下才換下一格。
+- 使用者打開「多帳號同時進行」（預設關）：每個副帳各跑各的，一件工作固定用一個副帳，用完自動換下一個。同一個副帳還是一次一則。
 - 自己開的網頁對話會記下編號，KEEP_DAYS 天沒用就到網頁上刪掉；使用者自己開的、自己接著用的都不動。
 """
 import base64
@@ -22,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 PREFIX = "web:"
-SLOTS = 3
+SLOTS = 9                        # 副帳最多幾個；加上主帳共 10 個，這也是一個 Chrome 能同時登入的上限
 HOME = "https://gemini.google.com"
 POLL = 25                        # 擴充功能一次長輪詢最多等幾秒
 ALIVE = 45                       # 這麼久沒來輪詢就當作 Chrome 沒開
@@ -153,9 +154,12 @@ class Hub:
         self.dir, self.server, self.ext = Path(folder), server_url, Path(ext_dir)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
-        self.send_lock = threading.Lock()          # 一次只做一件（包含讀用量，因為共用同一個分頁）
+        self.gate = threading.Condition()          # 誰可以動：using 是正在用的副帳，alone 是有人要獨佔（重新讀取帳號）
+        self.using, self.alone, self.lanes = set(), 0, {}
+        self.multi = lambda: False                 # server.py 換成讀設定
+        self.claims = {}                           # 哪一次回答用哪個副帳：一件工作從頭到尾用同一個
         self.queue, self.waiting = [], {}          # 要給擴充功能的工作；編號 → {"event", "result", "log"}
-        self.seen, self.build, self.last_send, self.reloaded = 0, "", 0, 0
+        self.seen, self.build, self.last_send, self.reloaded, self.last = 0, "", 0, 0, {}
         self.token = self._token()
         self.data = self._load()
         self.login = None                          # 正在登入哪一格
@@ -311,22 +315,99 @@ class Hub:
                     w["result"] = {"ok": False, "stage": "before", "gate": "stopped", "error": "已停止"}
                     w["event"].set()
                 else:
-                    self.queue.insert(0, {"id": uuid.uuid4().hex[:12], "action": "stop", "target": jid})
+                    self.queue.insert(0, {"id": uuid.uuid4().hex[:12], "action": "stop", "target": jid, "lane": w.get("lane")})
             self.cond.notify_all()
 
     def _alive(self, key):
         if key and key in self.stopped:
             raise WebError("stopped", "已停止")
 
-    def _turn(self, key):
-        """等輪到自己；排隊時按了停止就不用再等。"""
-        while not self.send_lock.acquire(timeout=0.5):
-            self._alive(key)
+    def _free(self, i):
+        """副帳 i 現在能不能動；None 是要獨佔。多帳號沒開時，全部只有一件。"""
+        if i is None or not self.multi():
+            return not self.using
+        return i not in self.using
+
+    def _enter(self, i, key=None, wait=None):
+        """等輪到自己；排隊時按了停止就不用再等。wait 秒內輪不到回傳 False。"""
+        end = None if wait is None else time.time() + wait
+        with self.gate:
+            self.alone += i is None                # 有人等著獨佔：後面來的先讓一下，不然永遠等不到空檔
+            try:
+                while not self._free(i) or (i is not None and self.alone):
+                    self._alive(key)
+                    if end and time.time() > end:
+                        return False
+                    self.gate.wait(0.5)
+                self.using.add(-1 if i is None else i)
+                return True
+            finally:
+                self.alone -= i is None
+
+    def _leave(self, i):
+        with self.gate:
+            self.using.discard(-1 if i is None else i)
+            self.gate.notify_all()
+
+    def busy(self):
+        return bool(self.using)
+
+    def lane(self, i):
+        """擴充功能用哪個視窗：同時進行時每個副帳一個，平常共用一個。"""
+        name = f"s{i + 1}" if self.multi() else "main"
+        self.lanes[name] = time.time()
+        return name
+
+    def close_idle(self, secs=300):
+        """同時進行時多開的視窗，閒置一陣子就關掉，不要一直佔記憶體。"""
+        for name, t in list(self.lanes.items()):
+            if name != "main" and time.time() - t > secs and int(name[1:]) - 1 not in self.using and self.online():
+                self.lanes.pop(name, None)
+                try:
+                    self.job("close", 20, lane=name)
+                except WebError:
+                    pass
+
+    # ---- 這一次回答用哪個副帳（只有多帳號同時進行時才需要分配） ----
+    def room(self, model=None):
+        """現在最多能同時做幾件網頁版的工作。"""
+        n = sum(self.usable(i) and (not model or self.has_model(i, model)) for i in range(SLOTS))
+        return n if self.multi() else min(n, 1)
+
+    def claim(self, key, model=None, email="", pin=None, wait=7000):
+        """分配副帳：指定的 → 這段對話原本用的 → 照順序第一個空的。都在忙就等；沒有一個能用時回傳 None。"""
+        end = time.time() + wait
+        with self.gate:
+            while True:
+                mine = self.claims.get(key)
+                if mine is not None and self.usable(mine):
+                    return mine
+                self.claims.pop(key, None)
+                able = [i for i in range(SLOTS) if self.usable(i) and (not model or self.has_model(i, model)) and (pin is None or i == pin)]
+                if not able:
+                    return None
+                able.sort(key=lambda i: (not email or self.slot(i)["email"] != email, i))
+                taken = set(self.claims.values())
+                # 對話原本的副帳還能用就等它：換帳號要把前文整包重送，更花額度
+                first = able[:1] if email and self.slot(able[0])["email"] == email else able
+                i = next((x for x in first if x not in taken), None)
+                if i is not None:
+                    self.claims[key] = i
+                    return i
+                self._alive(key)
+                if time.time() > end:
+                    return None
+                self.gate.wait(0.5)
+
+    def release(self, key):
+        with self.gate:
+            if self.claims.pop(key, None) is not None:
+                self.gate.notify_all()
 
     def job(self, action, wait, on_log=None, key=None, on_chat=None, **kw):
         """交給擴充功能做一件事，等結果。逾時時分得出「還沒被拿走」和「拿走了但沒消息」。"""
         jid = uuid.uuid4().hex[:12]
-        w = {"event": threading.Event(), "result": None, "on_log": on_log, "beat": time.time(), "key": key, "stop_at": 0, "on_chat": on_chat}
+        w = {"event": threading.Event(), "result": None, "on_log": on_log, "beat": time.time(), "key": key, "stop_at": 0, "on_chat": on_chat, "lane": kw.get("lane")}
         if not self.enabled():
             raise WebError("off", "網頁版在設定裡關掉了。")
         with self.cond:
@@ -396,9 +477,12 @@ class Hub:
 
     def scan(self, main_email="", into=None):
         """讀 Chrome 裡登入了哪些帳號：已經在格子裡的更新編號，新的放進指定的格子、再來是第一個空格。主帳不放進副帳的格子。"""
-        with self.send_lock:
+        self._enter(None)
+        try:
             self.ensure_online()
-            found = self.job("accounts", 180)["accounts"]
+            found = self.job("accounts", 300, lane="main")["accounts"]
+        finally:
+            self._leave(None)
         added = []
         with self.lock:
             slots, byid = self.data["slots"], {}
@@ -468,16 +552,19 @@ class Hub:
         s = self.slot(i)
         if not s:
             raise WebError("no_account", "這一格還沒有登入。")
-        with self.send_lock:
+        self._enter(i)
+        try:
             self.ensure_online()
-            raw = self._guard(i, lambda: self.job("usage", 90, url=self.url(s, "/usage"), fresh=True, email=s["email"]))
+            raw = self._guard(i, lambda: self.job("usage", 90, url=self.url(s, "/usage"), fresh=True, email=s["email"], lane=self.lane(i)))
             (self.dir / f"usage_raw_{i + 1}.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
             with self.lock:                        # 先存用量：後面讀模型失敗也不會白讀
                 s["usage"] = {**parse_usage(raw), "at": time.time()}
                 if max(s["usage"].get("h5", 100), s["usage"].get("week") or 0) < 100:
                     s.pop("limited_until", None)
                 self.save()
-            menu = self._guard(i, lambda: self.job("models", 90, url=self.url(s), email=s["email"])) if models else None
+            menu = self._guard(i, lambda: self.job("models", 90, url=self.url(s), email=s["email"], lane=self.lane(i))) if models else None
+        finally:
+            self._leave(i)
         with self.lock:
             if menu:
                 got = parse_models(menu)
@@ -544,10 +631,10 @@ class Hub:
             if not level:
                 raise WebError("no_model", "這個副帳沒有這個思考程度。請按左下角的帳號 →「重新讀取」。")
             m = {**m, "level": level, "levels": [x["name"] for x in slot_levels(s)]}
-        self._turn(key)
+        self._enter(i, key)
         try:
             self.ensure_online()
-            end = self.last_send + random.uniform(*GAP)
+            end = (self.last.get(i, 0) if self.multi() else self.last_send) + random.uniform(*GAP)
             while time.time() < end:
                 self._alive(key)
                 time.sleep(min(0.3, max(0.01, end - time.time())))
@@ -556,16 +643,16 @@ class Hub:
                 self.note_chat(chat_id(url), s["email"])          # 接著用舊的：先更新時間，免得這時候被當成過期
 
             def go():
-                return self.job("send", timeout + 420, on_log, url=url or self.url(s), fresh=False, email=s["email"],
+                return self.job("send", timeout + 420, on_log, url=url or self.url(s), fresh=False, email=s["email"], lane=self.lane(i),
                                 key=key, on_chat=lambda c: self.note_chat(c, s["email"]), text=text, files=payload, model=m, timeout=timeout)
             try:
                 r = self._guard(i, go)
             finally:
-                self.last_send = time.time()
+                self.last_send = self.last[i] = time.time()
                 self._note({"slot": i + 1, "model": model, "chars": len(text), "files": len(payload), "secs": round(time.time() - started, 1)})
             self.note_chat(chat_id(r.get("url")), s["email"])
         finally:
-            self.send_lock.release()
+            self._leave(i)
         if m and m["name"] not in str(r.get("model") or ""):          # 撞上限後 Google 可能換成較輕的模型
             r["model_changed"] = str(r.get("model") or "")[:80]
         return r
@@ -611,14 +698,14 @@ class Hub:
         wait=False：有別的工作在用就先不做，等下一次。"""
         out = {"deleted": 0, "kept": 0, "failed": 0}
         for cid, i in self.due(days)[:limit]:
-            if not self.enabled() or not self.send_lock.acquire(timeout=60 if wait else 0.1):
+            if not self.enabled() or not self._enter(i, wait=60 if wait else 0.1):
                 break
             try:
                 s = self.slot(i)
                 if not s or (cid, i) not in self.due(days):          # 等的時候又被用到了
                     continue
                 self.ensure_online()
-                r = self._guard(i, lambda: self.job("remove", 120, url=self.url(s, "/app/" + cid), email=s["email"], fresh=False))
+                r = self._guard(i, lambda: self.job("remove", 120, url=self.url(s, "/app/" + cid), email=s["email"], fresh=False, lane=self.lane(i)))
                 done = r.get("done")
                 with self.lock:
                     if done == "kept":                               # 使用者自己接著用了：以後都不管它
@@ -637,7 +724,7 @@ class Hub:
                         self.chats[cid]["tries"] = self.chats[cid].get("tries", 0) + 1
                         self._write("chats.json", self.chats)
             finally:
-                self.send_lock.release()
+                self._leave(i)
             time.sleep(random.uniform(*GAP))
         return {**out, "left": len(self.due(days))}
 
@@ -692,10 +779,11 @@ class Hub:
                 lim = s.get("limited_until") or 0
                 return {"slot": i + 1, "email": s["email"], "name": s.get("name") or "", "avatar": s.get("avatar") or "",
                         "state": s.get("state", "ok"), "limited_until": lim if lim > time.time() else 0, "usage": s.get("usage") or {},
-                        "models": [m["name"] for m in s.get("models") or []], "current": i == self.data["current"]}
+                        "models": [m["name"] for m in s.get("models") or []], "current": i == self.data["current"],
+                        "busy": i in self.using or i in self.claims.values()}
             return {"slots": [pub(i, s) for i, s in enumerate(self.data["slots"])], "online": self.online(),
                     "installed": bool(self.seen) or any(self.data["slots"]), "main": self.data.get("main") or {},
-                    "next": (lambda n: None if n is None else n + 1)(self.next_slot()), "ext_dir": str(self.ext), "busy": self.send_lock.locked(),
+                    "next": (lambda n: None if n is None else n + 1)(self.next_slot()), "ext_dir": str(self.ext), "busy": self.busy(), "multi": bool(self.multi()), "max": SLOTS, "room": self.room(),
                     "on": bool(self.enabled()), "keep_days": KEEP_DAYS,
                     "chats": {"mine": sum(not v.get("gone") and not v.get("kept") for v in self.chats.values()),
                               "stuck": sum(not v.get("gone") and not v.get("kept") and v.get("tries", 0) >= FORGET_TRIES for v in self.chats.values())}}

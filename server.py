@@ -98,6 +98,8 @@ DEFAULT_SETTINGS = {
     "allow_commands": False,       # 允許模型執行指令（每次跳出授權卡詢問；危險的指令一律擋下）
     "update_check": True,        # 開啟時檢查新版本
     "web_on": None,              # Gemini 網頁版額度。沒設定過：有登入副帳就算開著
+    "web_multi": False,          # 多帳號同時進行：每個副帳各跑各的、用完自動換。違反 Google 條款，有人因此被停用，所以預設關、打開時先警告
+    "lang": "zh",                # 介面語言：zh／en／ja
     "web_forget": True,          # 網頁上由 Lumina 開的對話，3 天沒用就刪掉（Lumina 這邊的紀錄還在）
     "auto_tidy": False,          # 每週自動清掉殘留（對話已刪、agy 還留著的資料，30 天前的 PDF 頁面圖）；對話本身一律要使用者自己勾
 }
@@ -605,6 +607,13 @@ def _judge_tool(tool, args, run, cid, own, role):
             log_perm({"tool": tool, "command": str(args)[:200], "cid": cid, "level": "redteam", "decision": "deny", "note": "找碴不改程式"})
             return {"decision": "deny", "reason": f"找碴的工作是找出問題，不能修改程式。測試和報告只能寫在 {red_dir} 底下；"
                                                   "找到的問題寫進 redteam/report.json，會交回原本的對話去修。"}
+    # 唯讀的工作：同一個資料夾可能有好幾件一起讀，誰都不能改。指令留在沙盒裡跑（那個資料夾在沙盒裡也是唯讀）
+    if work and run.get("read_only"):
+        name = str(args.get("ToolName") or "") if tool == "call_mcp_tool" and args.get("ServerName") == "lumina" else ""
+        boxed_run = tool == "run_command" and run.get("sandbox") and not sandbox.bypass(args) and SANDBOX.ready()
+        if tool_norm.is_edit(tool) or (tool == "run_command" and not boxed_run) or name in ("run_capture", "venv_create", "venv_install", "acceptance_set", "asset_import", "mutation_check"):
+            log_perm({"tool": tool, "command": command or str(args)[:200], "cid": cid, "level": "read_only", "decision": "deny", "note": "唯讀的工作"})
+            return {"decision": "deny", "reason": "這件工作是唯讀的：不能改檔，也不能執行會寫入工作資料夾的東西。把要改的地方寫在回答裡（檔名、行號、改法）。"}
     # 派工時指定的驗收檔：做的人不能改（驗收前還會再換回原本的內容，防止用指令改）
     if run and run.get("locked") and tool_norm.is_edit(tool):
         locked = {os.path.normcase(str(Path(p).resolve())) for p in run["locked"]}
@@ -831,12 +840,24 @@ def sync_all_skills():
 INSTALLING = {}                    # 元件 id -> 取消用的 Event
 
 
+TYP_TAKEN, TYP_LOCK = {}, threading.Lock()
+
+
 def new_typ_files(since):
-    """這輪新寫的 .typ（任何輸出資料夾）。模型若沒照指示直接存在輸出資料夾，先搬進隱藏的原始檔資料夾。"""
+    """這輪新寫的 .typ（任何輸出資料夾）。模型若沒照指示直接存在輸出資料夾，先搬進隱藏的原始檔資料夾。
+    好幾段對話同時跑時，同一個檔案只由第一個看到的處理，不要兩邊一起編譯。"""
     found = []
     for p in OUTPUT.rglob("*.typ"):
-        if p.stat().st_mtime < since - 2:
+        try:
+            t = p.stat().st_mtime
+        except OSError:                       # 剛好被另一段對話搬走
             continue
+        if t < since - 2:
+            continue
+        with TYP_LOCK:
+            if TYP_TAKEN.get(p.name) == t:
+                continue
+            TYP_TAKEN[p.name] = t
         if p.parent.name != TYP_SRC:
             dest = typ_dir(p.parent) / p.name
             try:
@@ -1333,6 +1354,7 @@ WEB_PREFIX = webgem.PREFIX           # Gemini 網頁版（副帳的額度），�
 WEB = webgem.Hub(DATA / "web", f"http://{HOST}:{PORT}", ROOT / "web_ext")
 WEB_RUN_TOKEN = secrets.token_urlsafe(32)      # 只給自己開的 web_backend.py：別的程式不能拿來送訊息
 WEB.enabled = lambda: web_on()
+WEB.multi = lambda: bool(load_settings().get("web_multi"))
 WEB_ASKS = {}                        # 等使用者決定「換副帳／交給 Antigravity／先停」的卡片
 
 
@@ -1393,9 +1415,18 @@ def web_run(path, d):
     run = ACTIVE.get(cid)
     if path == "current":
         i = WEB.data["current"]
-        s = WEB.slot(i)
         if not web_on():
-            return {"error": "網頁版在設定裡關掉了。要用請到 ⚙ 設定 → 網頁版 打開。"}
+            return {"error": "網頁版在設定裡關掉了。要用請到 ⚙ 設定 → 帳號與模型 打開。"}
+        if WEB.multi() and run:
+            pin = run.get("account")
+            try:
+                got = WEB.claim(run["run_id"], name, str(d.get("email") or ""), pin - 1 if pin else None)
+            except webgem.WebError as e:
+                return {"error": str(e)}
+            if got is None and pin:
+                return {"error": f"副帳 {pin} 現在不能用（沒有登入、額度用完，或沒有這個模型）。"}
+            i = i if got is None else got          # 一個都不能用：照舊往下走，會回報是用完還是要重新登入
+        s = WEB.slot(i)
         if not s:
             return {"error": "還沒有登入副帳。請按左下角的帳號，先登入一個。"}
         return {"slot": i, "email": s["email"], "gone": WEB.chat_gone(d.get("url"))}
@@ -1419,11 +1450,20 @@ def web_run(path, d):
             return {"kind": "before", "error": f"{type(e).__name__}: {e}"}
     if path == "limit":
         i, nxt = int(d["slot"]), WEB.next_slot(name)
+        if WEB.multi() and run and not run.get("account"):       # 使用者打開了多帳號：自動換下一個
+            WEB.release(run["run_id"])
+            try:
+                got = WEB.claim(run["run_id"], name)
+            except webgem.WebError:
+                got = None
+            if got is not None:
+                run["emit"]({"event": "file_note", "text": f"副帳 {i + 1} 的額度用完了，改用副帳 {got + 1}"})
+                return {"choice": "next", "message": ""}
         until = (WEB.slot(i) or {}).get("limited_until")
         when = f"{datetime.fromtimestamp(until):%m/%d %H:%M}" if until else "時間不明"
         msg = f"副帳 {i + 1} 的額度用完了（{when} 重設）。"
         if not run or run.get("job"):        # Claude 派的工作：沒有人在畫面前按，直接回報
-            tip = f"可以請使用者在 Lumina 左下角按一下副帳 {nxt + 1}，再重新交辦。" if nxt is not None else "其他副帳也沒有額度，可以改用 Antigravity 的模型。"
+            tip = f"可以請使用者在 Lumina 左下角按一下副帳 {nxt + 1}，再重新交辦。" if nxt is not None and not WEB.multi() else "其他副帳也沒有額度，可以改用 Antigravity 的模型。"
             return {"choice": "stop", "message": msg + tip}
         rid, nonce = uuid.uuid4().hex[:12], uuid.uuid4().hex
         a = WEB_ASKS[rid] = {"event": threading.Event(), "nonce": nonce, "choice": None, "run_id": run.get("run_id")}
@@ -1440,7 +1480,11 @@ def web_run(path, d):
 
 def web_post(path, d, main_email=lambda: agy_account() or ""):
     """介面按的：登入、重新讀取、換一格、移除。"""
-    i = int(d.get("slot") or 1) - 1
+    i = int(d.get("slot") or 0) - 1
+    if path == "login" and i < 0:            # 新增副帳：放進第一個空位
+        i = next((k for k in range(webgem.SLOTS) if not WEB.slot(k)), -1)
+        if i < 0:
+            return {"ok": False, "message": f"最多 {webgem.SLOTS + 1} 個帳號（主帳加 {webgem.SLOTS} 個副帳）。先移除一個再新增。"}
     if not web_on() and path != "remove":
         return {"ok": False, "message": "網頁版在設定裡關掉了"}
     if path == "forget":                     # 現在就刪：不等 3 天，但十分鐘內用過的先留著
@@ -2551,7 +2595,7 @@ def compact_block(messages):
     def fmt(ms, limit):
         out = []
         for m in ms:
-            t = (m.get("text") or "")[:limit]
+            t = clip_reply(m.get("text") or "", limit)
             if m.get("files"):
                 t += "\n（附件：" + "、".join(m["files"]) + "）"
             out.append(("使用者：" if m["role"] == "user" else "AI：") + t)
@@ -2570,15 +2614,25 @@ def compact_block(messages):
             + (f"## 前面對話的摘要\n{summary}\n\n" if summary else "") + "## 最近幾輪原文\n" + fmt(tail, 8000))
 
 
+def clip_reply(t, limit):
+    """太長的舊回答：在換行的地方切，並寫明少了多少，不然接手的模型會以為那就是全部，自己把後面補完。"""
+    if len(t) <= limit:
+        return t
+    cut = t.rfind("\n", int(limit * 0.7), limit)
+    cut = cut if cut > 0 else limit
+    return t[:cut] + f"\n\n〔這則回答後面還有 {len(t) - cut:,} 字沒有附上。問題用得到那部分時，直接說明缺了內容，不要自己補。〕"
+
+
 def history_block(prior):
     if not prior:
         return ""
     parts = ["[先前的對話] 以下是這段對話到目前為止的內容（使用者修改了後面的訊息或要求重新回答，所以從這裡接續）。"
              "請把它當成你和使用者之前的對話，接著回答最後的新訊息；需要時可以重新讀附件。"]
-    for m in prior:
+    last = max((i for i, m in enumerate(prior) if m["role"] == "assistant"), default=-1)
+    for i, m in enumerate(prior):
         t = m.get("text") or ""
-        if m["role"] == "assistant" and len(t) > 6000:
-            t = t[:6000] + "…（後略）"
+        if m["role"] == "assistant":                 # 最近一則多半就是使用者現在問的東西，盡量整篇帶過去
+            t = clip_reply(t, 60000 if i == last else 6000)
         line = ("使用者：" if m["role"] == "user" else "AI：") + t
         if m.get("files"):
             line += "\n（附件：" + "、".join(m["files"]) + "）"
@@ -2738,6 +2792,8 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         if u.path in ("/", "/index.html"):
             return self.send_file(STATIC / "index.html", "text/html; charset=utf-8")
+        if u.path == "/i18n.js":
+            return self.send_file(STATIC / "i18n.js", "text/javascript; charset=utf-8")
         if u.path in ("/icon.png", "/icon.ico", "/favicon.ico"):
             name = "icon.png" if u.path == "/icon.png" else "icon.ico"
             return self.send_file(STATIC / name, "image/png" if name.endswith(".png") else "image/x-icon")
@@ -2892,6 +2948,8 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             return self.send_json({"suggest": TIDY.suggest({w["id"]: w for w in list_ws()}, names), "trash": TIDY.in_trash(),
                                    "left": TIDY.leftovers(), "days": tidy.KEEP_DAYS, "auto": bool(load_settings().get("auto_tidy"))})
+        if u.path == "/api/accounts":             # 給派工的助手看：有哪些額度、現在能同時派幾件（不含信箱）
+            return self.send_json({"text": accounts_text()})
         if u.path == "/api/jobs":                 # 別的程式派的工作（網頁顯示進度用；不含能拿來回答授權的東西）
             keys = ("id", "status", "prompt", "recipe", "started", "finished", "conversation_id", "project", "ws", "work_dir", "error", "caller")
             rows = [{**{k: j.get(k) for k in keys}, "tool": (j.get("tools") or [""])[-1], "ok": (j.get("check") or {}).get("ok"),
@@ -3167,6 +3225,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 BUSY.difference_update(self.busy)
                 HELD.pop(id(self), None)
+                WEB.release(getattr(self, "run_id", None))
         if u.path == "/api/update/install":
             return self.install_update()
         if u.path == "/api/open_folder":          # 在檔案總管打開輸出、背景圖片、設定等資料夾
@@ -3480,7 +3539,7 @@ class Handler(BaseHTTPRequestHandler):
         local = bool(model and model.startswith(LOCAL_PREFIX))
         run_env = None
 
-        run_id = uuid.uuid4().hex
+        run_id = self.run_id = uuid.uuid4().hex
         started = time.time()                       # 用來找出這輪 Nano Banana 新生成的圖片
         # 專案對話在專案資料夾裡跑，模型也能自己列出/搜尋檔案；工作區在自己的內部資料夾跑（放 hooks，不弄髒使用者的資料夾）
         cwd = code_dir(ws["id"]) if ws else (proj_dir(pr["id"]) if pr else WORK)
@@ -3517,14 +3576,14 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
 
-        if work_dir and not d.get("job"):       # 先登記再看有沒有派來的工作：兩邊同時開始時，至少有一邊看得到另一邊
+        if work_dir and not d.get("job") and not d.get("read_only"):       # 先登記再看有沒有派來的工作：兩邊同時開始時，至少有一邊看得到另一邊
             HELD[id(self)] = work_dir
             for j in JOBS.sharing(work_dir):
                 emit({"event": "folder_shared", "who": j.get("caller") or "其他助手", "text": (j.get("prompt") or "")[:40]})
         write_hooks(cwd)               # 每次都重寫：模型就算改掉了 hooks.json 也會被還原
         if engine(model) == "agy":              # 指令關在沙盒裡；專案的檔案和派工指定的驗收檔，指令也不能改
             cmd += sandbox.args(cwd, [ROOT / "tools", ROOT / "components", DATA / "bin"],
-                                [*(d.get("locked") or []), *([proj_dir(pr["id"]) / "files"] if pr and not work_dir else [])])
+                                [*(d.get("locked") or []), *([work_dir] if work_dir and d.get("read_only") else []), *([proj_dir(pr["id"]) / "files"] if pr and not work_dir else [])])
         if work_dir:
             write_agents(cwd)          # 找碴子代理（模型自己決定什麼時候呼叫）
             (Path(work_dir) / ".agents" / "lumina_todos.json").unlink(missing_ok=True)   # 任務清單跟工具伺服器一樣每輪重來
@@ -3544,7 +3603,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             snap = None
         if cid:
-            ACTIVE[cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "role": role, "sandbox": engine(model) == "agy",
+            ACTIVE[cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "role": role, "sandbox": engine(model) == "agy", "read_only": bool(d.get("read_only")), "account": d.get("account"),
                            "ref_dir": ref_dir, "locked": d.get("locked"), "job": d.get("job")}
             self.busy.add(cid); BUSY.add(cid)
         emit({"event": "run", "run_id": run_id})
@@ -3609,7 +3668,7 @@ class Handler(BaseHTTPRequestHandler):
             if ev.get("event") == "init":
                 new_cid = ev.get("conversation_id") or new_cid
                 remember_run(new_cid)
-                ACTIVE[new_cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "sandbox": engine(model) == "agy",
+                ACTIVE[new_cid] = {"emit": emit, "cwd": str(cwd), "run_id": run_id, "work_dir": work_dir, "plan": plan, "sandbox": engine(model) == "agy", "read_only": bool(d.get("read_only")), "account": d.get("account"),
                                    "role": role, "ref_dir": ref_dir, "locked": d.get("locked"), "job": d.get("job")}
                 self.busy.add(new_cid); BUSY.add(new_cid)
                 if is_new and new_cid:          # 新對話：馬上出現在左側清單，標題也先用問題產生
@@ -3937,6 +3996,34 @@ def cite_check(text, cid, files, work_dir=None):
     return r if r.get("checked") else None
 
 
+def accounts_text():
+    """主帳和副帳的額度、現在能同時做幾件 → 給派工的助手看的說明。"""
+    def left(used, reset=None):
+        return None if used is None else 100 if reset and reset < time.time() else max(0, round(100 - used))
+    def show(h5, week):
+        t = [f"5 小時剩 {h5}%" if h5 is not None else "", f"每週剩 {week}%" if week is not None else ""]
+        return "、".join(x for x in t if x) or "用量不明"
+    out, main = [], {}
+    try:
+        g = next(x for x in json.loads(USAGE_CACHE.read_text(encoding="utf-8")).get("groups", []) if "gemini" in x["name"].lower())
+        main = {b["window"]: round(b["remaining_fraction"] * 100) for b in g["buckets"] if b.get("remaining_fraction") is not None}
+    except (OSError, ValueError, KeyError, StopIteration, TypeError):
+        pass
+    out.append(f"- 主帳（Antigravity）：{show(main.get('5h'), main.get('weekly'))}。最多同時 {jobs.MAX_PARALLEL} 件，可以執行指令、跑驗收。")
+    st = WEB.state()
+    rows = [s for s in st["slots"] if not s.get("empty")]
+    if not st["on"] or not rows:
+        return "\n".join(out + ["- 副帳（網頁版）：沒有打開或還沒登入。"])
+    for s in rows:
+        u = s["usage"]
+        why = {"signed_out": "已登出", "verify": "Google 要求驗證"}.get(s["state"]) or \
+            (f"用完了，{datetime.fromtimestamp(s['limited_until']):%m/%d %H:%M} 恢復" if s["limited_until"] else show(left(u.get("h5"), u.get("h5_reset")), left(u.get("week"), u.get("week_reset"))))
+        out.append(f"- 副帳 {s['slot']}：{why}" + ("（忙碌中）" if s["busy"] else "") + (f"，有 {'、'.join(s['models'])}" if s["models"] else ""))
+    out.append("多帳號同時進行：" + (f"開著。網頁版現在最多同時 {st['room']} 件，直接連續派出去，Lumina 會分給空的副帳，用完自動換；要指定才給 account。"
+                             if st["multi"] else "關著。網頁版一次一件，多派的會排隊；用完要使用者自己換。這是使用者的選擇，不要勸使用者打開。"))
+    return "\n".join(out)
+
+
 def stage_file(path):
     """讓模型讀得到這個檔案：放一個硬連結到 uploads（同一顆硬碟不佔空間），不行才複製。"""
     import shutil
@@ -4012,11 +4099,23 @@ def create_job(d):
             raise jobs.JobError(f"protect 的檔案要在工作資料夾裡：{p}")
         protect.append(str(q))
     inside_wd = lambda f: wd and Path(wd).resolve() in Path(f).resolve().parents
+    account = None
+    if d.get("account"):
+        account = int(d["account"]) if str(d["account"]).isdigit() else 0
+        if engine(model) != "web":
+            raise jobs.JobError("account 只用在網頁版的模型（ID 是 web: 開頭）。Antigravity 固定用主帳。")
+        if not WEB.slot(account - 1):
+            raise jobs.JobError(f"沒有副帳 {d['account']}。用 lumina_accounts 看有哪些。")
+        if not WEB.multi() and account - 1 != WEB.data["current"]:
+            raise jobs.JobError(f"使用者沒有打開「多帳號同時進行」，現在用的是副帳 {WEB.data['current'] + 1}。不給 account 就會用它。")
+    if d.get("read_only") and not wd:
+        raise jobs.JobError("read_only 要和 work_dir 一起用。沒有 work_dir 的工作本來就不能改檔。")
     job = JOBS.create(prompt=prompt, sent=text, recipe=recipe or None, files=files, notes=notes, protect=protect,
                       caller=re.sub(r"[^\w .-]", "", str(d.get("caller") or ""))[:30].strip() or None,
                       staged=[f if inside_wd(f) else stage_file(f) for f in files], model=model, conversation_id=cid,
                       project=pr["id"] if pr else None, ws=ws["id"] if ws else None, work_dir=wd,
                       accept=str(d.get("accept") or "").strip() or None,
+                      read_only=bool(d.get("read_only")) or None, account=account,
                       minutes=max(1, min(360, int(d.get("minutes") or jobs.LIMIT_MIN))),
                       repeat=0 if recipe or cid else recipes.note_ask(prompt, "job-" + uuid.uuid4().hex[:8], past_asks))
     return {"id": job["id"], "project": pr["name"] if pr else None, "work_dir": wd, "notes": notes}
@@ -4081,6 +4180,7 @@ class JobOps(jobs.Ops):
     assess = staticmethod(lambda cmd, wd: command_guard.assess("run_command", {"CommandLine": cmd, "Cwd": wd}, [wd]))
     auto = staticmethod(lambda: bool(load_settings().get("auto_approve")))
     boxed = staticmethod(lambda: SANDBOX.ready())
+    room = staticmethod(lambda job: WEB.room(str(job.get("model") or "")[len(WEB_PREFIX):]))
     run_check = staticmethod(run_check)
     snapshot = staticmethod(lambda wd: checkpoints.take([wd]))
     changes = staticmethod(checkpoints.changes)
@@ -4124,6 +4224,7 @@ def web_loop():
                 WEB.tidy({p.stem for p in HISTORY.glob("*.json")} | {p.name for p in (DATA / "trash").glob("*")} | set(_busy_ids()))
             if web_on() and load_settings().get("web_forget") and WEB.online() and time.time() - WEB.last_send > 120:
                 WEB.forget(wait=False)
+            WEB.close_idle()
         except Exception as e:
             print("web_loop", type(e).__name__, e)      # 整理失敗不影響使用，下次再試
 

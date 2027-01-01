@@ -1,7 +1,8 @@
 // 向這台電腦上的 Lumina 拿工作，交給 Gemini 分頁的 content.js 執行，再把結果送回去。
 // 改自使用者自己的 stock腳本\gemini_bridge：同一個最小化視窗、同一個分頁，不搶焦點。
+// lane：用哪個視窗。平常只有 main；多帳號同時進行時每個副帳一個，因為同一個視窗裡沒在前面的分頁會停止更新。
 importScripts("config.js");               // Lumina 啟動時寫入：LUMINA = {server, token}
-const BUILD = "0.1.11";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
+const BUILD = "0.1.12";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
 const HOME = "https://gemini.google.com";
 let polling = false;
 
@@ -41,7 +42,8 @@ async function poll() {
       let job;
       try { job = await call("poll", {}); } catch (e) { await sleep(5000); continue; }   // Lumina 沒開：慢慢等
       if (!job.id) continue;
-      try { await handle(job); } catch (e) { await report(job.id, { ok: false, stage: "before", error: String((e && e.message) || e) }); }
+      const one = handle(job).catch((e) => report(job.id, { ok: false, stage: "before", error: String((e && e.message) || e) }));
+      if (!job.lane || job.lane === "main") await one;                                   // 各自的視窗互不相干，不用等前一件開好頁面
     }
   } finally { polling = false; }
 }
@@ -49,13 +51,13 @@ async function poll() {
 async function handle(job) {
   if (job.action === "reload") { await report(job.id, { ok: true }); chrome.runtime.reload(); return; }
   if (job.action === "stop") {                                   // 送訊息的工作交給分頁後就回來輪詢，所以進行中也收得到
-    const t = await windowTab();
+    const t = await windowTab(job.lane);
     if (t) await chrome.tabs.sendMessage(t.id, { kind: "lumina-stop", id: job.target }).catch(() => {});
     await report(job.id, { ok: true }); return;
   }
-  if (job.action === "close") { await closeWindow(); await report(job.id, { ok: true }); return; }
+  if (job.action === "close") { await closeWindow(job.lane); await report(job.id, { ok: true }); return; }
   if (job.action === "accounts") { await report(job.id, { ok: true, accounts: await scan() }); return; }
-  const tab = await openAt(job.url, job.fresh || job.action === "remove");      // 要刪的一律重新載入：在頁面裡切換會看到已經刪掉的舊內容
+  const tab = await openAt(job.url, job.fresh || job.action === "remove", job.lane);      // 要刪的一律重新載入：在頁面裡切換會看到已經刪掉的舊內容
   const now = (await chrome.tabs.get(tab.id)).url || "";
   const gate = blocked(now);
   if (gate) { await report(job.id, { ok: false, stage: "before", gate, error: gate }); return; }
@@ -72,7 +74,7 @@ function blocked(url) {
 // 這個 Chrome 裡登入了哪些帳號：依序打開 /u/0、/u/1…，讀右上角的帳號按鈕；編號超過時 Google 會導回別的帳號
 async function scan() {
   const out = [], seen = new Set();
-  for (let u = 0; u < 6; u++) {
+  for (let u = 0; u < 10; u++) {
     const tab = await openAt(`${HOME}/u/${u}/app`, true);
     if (blocked((await chrome.tabs.get(tab.id)).url || "")) break;
     const who = await ask(tab.id, { kind: "lumina-who" });
@@ -96,11 +98,14 @@ async function picture(src) {
   } catch (e) { return ""; }
 }
 
-const WIN = "luminaWindow";
-async function windowTab() {
+const winKey = (lane) => "luminaWindow" + (!lane || lane === "main" ? "" : ":" + lane);
+async function windowTab(lane) {
+  const WIN = winKey(lane);
   let { [WIN]: id } = await chrome.storage.session.get(WIN);
+  if (!id && WIN !== winKey()) return null;
   if (!id) {                               // 剛啟動或剛更新：沿用縮在工作列的那個視窗（不碰使用者開著看的）
-    const ws = await chrome.windows.getAll({ populate: true });
+    const taken = Object.values(await chrome.storage.session.get(null));
+    const ws = (await chrome.windows.getAll({ populate: true })).filter((x) => !taken.includes(x.id));
     const w = ws.find((x) => x.state === "minimized" && x.tabs.length === 1 && /^(about:blank|https:\/\/gemini\.google\.com\/)/.test(x.tabs[0].url || ""));
     if (!w) return null;
     id = w.id;
@@ -112,22 +117,23 @@ async function windowTab() {
   } catch (e) { return null; }                                    // 被使用者關掉了
 }
 
-async function newWindow(url) {
+async function newWindow(url, lane) {
+  const WIN = winKey(lane);
   const w = await chrome.windows.create({ url, state: "minimized", type: "normal" });
   await chrome.storage.session.set({ [WIN]: w.id });
   await loaded(w.tabs[0].id);
   return w.tabs[0];
 }
 
-async function openAt(url, fresh) {
-  const tab = await windowTab();
-  if (!tab) return newWindow(url);
+async function openAt(url, fresh, lane) {
+  const tab = await windowTab(lane);
+  if (!tab) return newWindow(url, lane);
   // 使用者打開看過再縮小的視窗，Chrome 會當成隱藏頁面、停止更新，按傳送沒有反應：換一個新的縮小視窗。
   // 使用者正開著看的也不動它，另開一個。
   const w = await chrome.windows.get(tab.windowId);
   const st = /^about:blank/.test(tab.url || "") ? null : await chrome.tabs.sendMessage(tab.id, { kind: "lumina-state" }).catch(() => ({ hidden: true }));
   if (st && !st.busy && (st.hidden || w.state !== "minimized")) {
-    const t = await newWindow(url);
+    const t = await newWindow(url, lane);
     if (w.state === "minimized") await chrome.windows.remove(w.id).catch(() => {});
     return t;
   }
@@ -142,7 +148,8 @@ async function openAt(url, fresh) {
   return tab;
 }
 
-async function closeWindow() {
+async function closeWindow(lane) {
+  const WIN = winKey(lane);
   const { [WIN]: id } = await chrome.storage.session.get(WIN);
   await chrome.storage.session.remove(WIN);
   if (id) await chrome.windows.remove(id).catch(() => {});

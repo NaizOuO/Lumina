@@ -354,7 +354,7 @@ class Session:
             files = [f for f in s["files"] if Path(f).is_file()] + list(files)
         mine = [str(f["path"] if isinstance(f, dict) else f) for f in files] if who == "使用者" else []
         while True:
-            cur = self.api("current", {"model": self.a.model, "url": self.conv["url"]})
+            cur = self.api("current", {"model": self.a.model, "url": self.conv["url"], "email": self.conv["email"]}, 7200)
             if cur.get("error"):
                 raise RuntimeError(cur["error"])
             same = self.conv["url"] and self.conv["email"] == cur["email"] and not cur.get("gone")

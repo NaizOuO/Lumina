@@ -71,7 +71,7 @@ def tools():
         boxed = bool(get("/api/version", 3).get("sandbox"))
     except Exception:
         boxed = False
-    read = {"lumina_result", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"}
+    read = {"lumina_result", "lumina_accounts", "lumina_projects", "lumina_conversations", "lumina_read", "lumina_models"}
     T = lambda name, desc, props, *need: {"name": name, "description": desc, "inputSchema": {
         "type": "object", "properties": props, "required": list(need)},
         "annotations": {"readOnlyHint": name in read, "destructiveHint": name == "lumina_approve" and not boxed, "openWorldHint": name == "lumina_ask"}}
@@ -88,6 +88,8 @@ def tools():
            "project": text("專案名稱或 id：帶上它的指示、記憶和檔案（只能讀）"),
            "work_dir": text("要改檔或執行指令時，填工作資料夾的完整路徑。影片超過 100 MB 也要給（填影片所在的資料夾，影片照樣放在 files），它才能切段"),
            "accept": text("驗收指令，在 work_dir 裡執行，例如 python test.py，結束碼 0 算通過。直接填就好，會在沙盒外由程式執行；指令裡的測試檔 Lumina 不能改"),
+           "read_only": {"type": "boolean", "description": "只讀 work_dir、不改檔（審查、找問題、整理）。同一個資料夾的唯讀工作可以同時跑好幾件；會改檔的一次只有一件"},
+           "account": num("通常不用給。只用在 web: 開頭的模型：指定第幾個副帳，見 lumina_accounts"),
            "protect": paths("其他不准 Lumina 改的檔案（工作資料夾裡的）"),
            "model": text("通常不用給。要挑時先看 lumina_models，它會說每個適合做什麼")}),
         T("lumina_result", "拿 lumina_ask 的結果；還沒好會回報進度，再呼叫一次就好。你重開過也拿得到。"
@@ -102,6 +104,7 @@ def tools():
           {"job_id": text("工作編號"), "decision": text("allow 這一次；allow_all 這件工作後面同樣的都允許；deny 拒絕",
                                                  enum=["allow", "allow_all", "deny"]),
            "request_id": text("lumina_result 給的詢問編號"), "reason": text("拒絕的原因（會告訴模型）")}, "job_id", "decision"),
+        T("lumina_accounts", "看主帳和每個副帳剩多少額度、現在能同時派幾件。要一次派很多件、或用網頁版模型之前先看。", {}),
         T("lumina_projects", "列出 Lumina 的專案；給 name 時回傳那個專案的指示、記憶和檔案清單。",
           {"name": text("專案名稱或 id（可省略）")}),
         T("lumina_conversations", "找使用者以前在 Lumina 討論過什麼：給 search 會搜所有對話的標題和內容（包含各專案），附上命中的那一段。"
@@ -165,9 +168,9 @@ def send_job(action, data, timeout=60):
 
 
 def t_ask(a):
-    keys = ("prompt", "recipe", "vars", "purpose", "files", "conversation_id", "project", "work_dir", "accept", "protect", "model")
+    keys = ("prompt", "recipe", "vars", "purpose", "files", "conversation_id", "project", "work_dir", "accept", "protect", "model", "read_only", "account")
     r = send_job("create", {**{k: a[k] for k in keys if a.get(k)}, "caller": caller()})
-    where = "、".join(([f"工作資料夾 {r['work_dir']}"] if r.get("work_dir") else []) +
+    where = "、".join(([f"工作資料夾 {r['work_dir']}{'，唯讀' if a.get('read_only') else ''}"] if r.get("work_dir") else []) +
                      ([f"專案「{r['project']}」"] if r.get("project") else [])) or \
         ("接續原本的對話" if a.get("conversation_id") else "只讀，不能改檔案")
     return (f"已交給 Lumina，工作編號：{r['id']}（{where}" + (f"，範本「{a['recipe']}」" if a.get("recipe") else "") + "）。"
@@ -321,6 +324,14 @@ def t_move(a):
     return "已移動。"
 
 
+def t_accounts(a):
+    need_alive()
+    try:
+        return get("/api/accounts")["text"]
+    except urllib.error.HTTPError:
+        raise ToolError("正在跑的 Lumina 是舊版，還不支援這個功能。請使用者重新啟動 Lumina。")
+
+
 def t_models(a):
     if not alive():
         raise ToolError("Lumina 沒有開著（http://127.0.0.1:8765 連不到）。")
@@ -328,7 +339,7 @@ def t_models(a):
     return model_guide.text([m["id"] for m in models]) or "（取不到模型清單）"
 
 
-CALLS = {"lumina_ask": t_ask, "lumina_result": t_result, "lumina_approve": t_approve, "lumina_reply": t_reply, "lumina_cancel": t_cancel, "lumina_models": t_models,
+CALLS = {"lumina_ask": t_ask, "lumina_result": t_result, "lumina_approve": t_approve, "lumina_reply": t_reply, "lumina_cancel": t_cancel, "lumina_models": t_models, "lumina_accounts": t_accounts,
          "lumina_projects": t_projects, "lumina_conversations": t_conversations, "lumina_read": t_read,
          "lumina_project_add_file": t_add_file, "lumina_move": t_move}
 # Codex 建議前 512 個字自己就能看懂；Claude Code 整段都會看到。細節放在 agents/ 和 lumina_models，不要全塞在這裡
@@ -340,7 +351,7 @@ INSTRUCTIONS = (
     "說清楚要什麼和拿來做什麼；有合適的 recipe 就只給範本名稱、變數、檔案。同一份內容追問帶 conversation_id，換題目就開新的。"
     "回報「等待授權」：照裡面寫的，由你依交辦範圍決定，或先問使用者，再用 lumina_approve。回報「需要回答」：確定才答，不確定問使用者。"
     "狀態是「不確定有沒有送出」時不要重送，請使用者看過。結果由你查證、整理後再回答使用者。\n"
-    "要挑模型先看 lumina_models。一個檔案最多 100 MB，影片更大時給 work_dir 讓它切段。"
+    "要挑模型先看 lumina_models；一次要派很多件先看 lumina_accounts。一個檔案最多 100 MB，影片更大時給 work_dir 讓它切段。"
     "長影片不要用會把畫面和逐字稿整個塞進你對話的工具。"
     "使用者提到以前在 Lumina 討論過的事：lumina_conversations、lumina_read、lumina_projects。"
     f"第一次用、或要派寫程式的工作前，先讀 {ROOT / 'agents' / 'general.md'}（Claude 另有 claude.md，Codex 另有 codex.md，在同一個資料夾）。")

@@ -294,14 +294,14 @@ result(a), result(c)
 
 # 網頁上正在用的資料夾（包含回答完之後的編譯、驗收）、上下層資料夾，都要等
 gate.clear()
-Model.script.update({"等網頁": [slow], "上層": [slow], "裡面": [slow]})
+Model.script.update({"等網頁": [slow], "上層": [slow], "子夾題": [slow]})
 (W / "sub").mkdir(exist_ok=True)
 server.HELD["網頁"] = str(W)
 a = ask(prompt="等網頁", work_dir=str(W)); time.sleep(0.4)
 check("網頁還在用這個資料夾，派來的工作先等", server.JOBS.get(a)["status"], "queued")
 server.HELD.clear()
 check("網頁用完就開始", until(lambda: server.JOBS.get(a)["status"] == "running"))
-b = ask(prompt="裡面", work_dir=str(W / "sub")); time.sleep(0.4)
+b = ask(prompt="子夾題", work_dir=str(W / "sub")); time.sleep(0.4)
 check("裡面的資料夾也要等", server.JOBS.get(b)["status"], "queued")
 check("使用者這時開始對話：看得到有工作在做", [j["id"] for j in server.JOBS.sharing(str(W))], [a])
 check("別的資料夾不受影響", server.JOBS.sharing(str(W2)), [])
@@ -310,6 +310,32 @@ check("回報會說改動可能混在一起", "使用者也在同一個資料夾
 check("沒有同時用的就不說", "使用者也在同一個資料夾工作" in result(b), False)
 check("資料夾關係", [jobs.overlap(*x) for x in (("C:/a", "c:\\A\\"), ("C:/a", "C:/a/b"), ("C:/a/b", "C:/a"), ("C:/a", "C:/ab"), ("C:/a", "D:/a"))],
       [True, True, True, False, False])
+
+# ---- 唯讀的工作可以一起跑；網頁版的名額另外算 ----
+gate.clear()
+ROOM = {"n": 2}
+Fake.room = staticmethod(lambda job: ROOM["n"])
+server.JOBS.ops.room = Fake.room
+Model.script.update({"讀甲": [slow], "讀乙": [slow], "動手題": [slow]})
+a, b = (ask(prompt=x, work_dir=str(W), read_only=True) for x in ("讀甲", "讀乙"))
+check("同一個資料夾，唯讀的同時跑", until(lambda: all(server.JOBS.get(x)["status"] == "running" for x in (a, b))))
+c = ask(prompt="動手題", work_dir=str(W)); time.sleep(0.4)
+check("要改檔的等讀完", server.JOBS.get(c)["status"], "queued")
+check("告訴模型只能讀", ("只能讀工作資料夾" in Model.sent[-1]["text"], Model.sent[-1].get("read_only")), (True, True))
+gate.set()
+check("唯讀的回報不列改動", "改動的檔案" in result(a), False)
+result(b); result(c)
+check("唯讀不能給驗收", "read_only" in error(bridge.t_ask, {"prompt": "x", "work_dir": str(W), "read_only": True, "accept": "dir"}))
+check("唯讀要有資料夾", "work_dir" in error(bridge.t_ask, {"prompt": "x", "read_only": True}))
+check("account 只給網頁版用", "網頁版" in error(bridge.t_ask, {"prompt": "x", "account": 1}))
+gate.clear()
+names = [f"網{i}" for i in range(3)]
+Model.script.update({x: [slow] for x in names})
+js = [server.JOBS.create(prompt=x, model="web:neon-low")["id"] for x in names]
+time.sleep(0.5)
+check("網頁版同時件數照副帳數", sorted(server.JOBS.get(x)["status"] for x in js), ["queued", "running", "running"])
+gate.set()
+[result(x) for x in js]
 
 # ---- 引文核對 ----
 note = T / "會議.srt"

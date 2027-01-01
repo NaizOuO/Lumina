@@ -59,6 +59,8 @@ BASE = f"http://127.0.0.1:{srv.server_port}"
 (T / "ext").mkdir()
 HUB = server.WEB = webgem.Hub(T / "web", BASE, T / "ext")
 HUB.enabled = server.web_on
+MULTI = {"on": False}
+HUB.multi = lambda: MULTI["on"]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
@@ -163,14 +165,14 @@ http("/api/settings", {"web_on": True})
 check("沒有登入副帳：說清楚，不送", "左下角" in error(chat("你好")))
 r = server.web_post("scan", {}, lambda: "main@x.tw")
 st = HUB.state()
-check("新帳號照順序放進格子", [s.get("email") for s in st["slots"]], ["a@x.tw", "b@x.tw", None])
+check("新帳號照順序放進格子", [s["email"] for s in st["slots"] if s.get("email")], ["a@x.tw", "b@x.tw"])
 check("主帳不進副帳的格子", st["main"]["email"], "main@x.tw")
 check("登入後就讀好用量", (st["slots"][0]["usage"]["h5"], st["slots"][0]["usage"]["week"]), (23.0, 41.0))
 check("登入後就讀好模型", st["slots"][0]["models"], ["Neon", "Helium"])
 check("模型選單只列真的有的", [m["id"] for m in HUB.models()], [f"web:{m}-{lv}" for m in ("neon", "helium") for lv in ("low", "medium", "high")])
 check("state 不含通行碼", HUB.token in json.dumps(http("/api/web/state")), False)
 check("空的格子不能選", http("/api/web/use", {"slot": 3})["ok"], False)
-check("重開後帳號還在", [bool(x) for x in webgem.Hub(T / "web", BASE, T / "ext").data["slots"]], [True, True, False])
+check("重開後帳號還在", [bool(x) for x in webgem.Hub(T / "web", BASE, T / "ext").data["slots"]][:3], [True, True, False])
 
 # ---------------------------------------------------------------- 來源與通行碼
 check("擴充功能沒有通行碼不能領工作", http("/api/web/ext/poll", {"token": "x"}), {"http": 403})
@@ -249,7 +251,7 @@ n = len(C.got)
 ev = chat("寫一篇很長的", on=stop_when(lambda: len(C.got) > n), files=[str(pic)])
 sent = next(j for j in reversed(C.jobs) if j["action"] == "send")
 check("按停止：網頁那邊也停", settle(lambda: any(j["action"] == "stop" and j["target"] == sent["id"] for j in C.jobs)))
-check("停了之後馬上可以用", settle(lambda: not HUB.send_lock.locked()))
+check("停了之後馬上可以用", settle(lambda: not HUB.busy()))
 C.script = ["短的"]
 ev = chat("改成短的", conversation_id=ev[-1]["conversation_id"])
 check("停止後接著說：開新的網頁對話，帶上原本的要求和附件",
@@ -258,7 +260,7 @@ C.on = False
 time.sleep(1.3)
 n = len(C.got)
 ev = chat("還沒送出就停", on=stop_when(lambda: HUB.queue))
-check("還沒交出去就停：收回來", settle(lambda: not HUB.queue and not HUB.send_lock.locked()))
+check("還沒交出去就停：收回來", settle(lambda: not HUB.queue and not HUB.busy()))
 C.on = True
 time.sleep(1.2)
 check("收回來的不會送出", len(C.got) - n, 0)
@@ -278,9 +280,9 @@ check("記下自己開的對話", HUB.chats[old]["email"], "a@x.tw")
 check("沒過期不刪", HUB.due(), [])
 keepers = {k: v for k, v in HUB.chats.items() if k != old}
 HUB.chats = {old: {**HUB.chats[old], "t": time.time() - 4 * 86400}}
-HUB.send_lock.acquire()
+HUB._enter(0)
 check("有別的工作時先不刪", HUB.forget(wait=False)["deleted"], 0)
-HUB.send_lock.release()
+HUB._leave(0)
 r = HUB.forget()
 j = next(j for j in reversed(C.jobs) if j["action"] == "remove")
 check("過期就刪，網址和帳號都對", (r["deleted"], j["url"].endswith("/app/" + old), j["email"], HUB.chat_gone(j["url"])), (1, True, "a@x.tw", True))
@@ -494,6 +496,87 @@ C.script = [calls({"tool": "read", "path": "note.md"}), calls({"tool": "read", "
 chat("第三則才用完", on=press("next"), code=wid)
 check("前文包含附件給過的全文", files_of(C.got[-1])["前文.md"].count("內容") > 1000)
 HUB.data["current"] = 0
+
+# ---------------------------------------------------------------- 多帳號同時進行（預設關）
+check("預設是關的", (server.DEFAULT_SETTINGS["web_multi"], HUB.state()["multi"], HUB.room()), (False, False, 1))
+for s in HUB.data["slots"][:2]:
+    s.pop("limited_until", None)
+MULTI["on"] = True
+live, most, lock = set(), [0, 0], threading.Lock()
+
+
+def later(text, secs=0.6):
+    """過一陣子才回答：這段時間裡看有幾個副帳同時在寫、有沒有同一個副帳被用兩次。"""
+    def step(j):
+        with lock:
+            most[1] += j["email"] in live
+            live.add(j["email"])
+            most[0] = max(most[0], len(live))
+
+        def done():
+            with lock:
+                live.discard(j["email"])
+            http("/api/web/ext/result", {"token": HUB.token, "id": j["id"], "result": {
+                "ok": True, "markdown": text, "codes": re.findall(r"```(?:json)?\n(.*?)```", fill(text, j), re.S), "url": "https://gemini.google.com/u/1/app/" + j["id"][:10], "model": "目前是 Neon"}})
+        threading.Timer(secs, done).start()
+        return None
+    return step
+
+
+fill = lambda text, j: text.replace("TURN", (re.findall(r"這一則的代碼：(\w+)", j["text"]) or [""])[-1])
+check("開了之後：能同時做的件數＝能用的副帳數", HUB.room("neon"), 2)
+C.script, outs, n = [later("答")] * 4, [], len(C.got)
+ts = [threading.Thread(target=lambda k: outs.append(chat(f"同時 {k}")), args=(k,)) for k in range(4)]
+[t.start() for t in ts]; [t.join() for t in ts]
+check("兩個副帳同時跑，同一個副帳不會同時用兩次", most, [2, 0])
+check("多的會等，最後都做完", ([reply(o) for o in outs], len(C.got) - n), (["答"] * 4, 4))
+check("每個副帳用自己的視窗", {(j["email"], j["lane"]) for j in C.got[n:]}, {("a@x.tw", "s1"), ("b@x.tw", "s2")})
+check("做完會放開", (HUB.claims, HUB.busy()), ({}, False))
+mine = next(o for o in outs if any(e.get("event") == "web_status" and e["slot"] == 2 for e in o))[-1]["conversation_id"]
+C.script = ["接著"]
+chat("追問", conversation_id=mine)
+check("追問：第一個副帳空著，也用原本的那個", C.got[-1]["email"], "b@x.tw")
+C.script, n = [LIM, "自動換好了"], len(C.got)
+ev = chat("用完")
+check("用完自動換，不停下來問", (reply(ev), [j["email"] for j in C.got[n:]], [e for e in ev if e.get("event") == "web_limit"]), ("自動換好了", ["a@x.tw", "b@x.tw"], []))
+check("換的時候有說", any("改用副帳 2" in str(e.get("text")) for e in ev if e.get("event") == "file_note"))
+check("用完的不算名額", HUB.room(), 1)
+check("目前使用的那格沒有被改掉", HUB.data["current"], 0)
+C.script = [LIM]
+ev = chat("派工都用完", job=True)
+check("全部用完：派工的直接回報", ("Antigravity" in error(ev), HUB.claims), (True, {}))
+HUB.data["slots"][0].pop("limited_until", None); HUB.data["slots"][1].pop("limited_until", None)
+C.script = ["指定的"]
+chat("指定", job=True, account=2)
+check("指定副帳", C.got[-1]["email"], "b@x.tw")
+HUB.data["slots"][1]["limited_until"] = time.time() + 999
+n = len(C.got)
+check("指定的用完就說清楚，不偷換", ("副帳 2 現在不能用" in error(chat("指定", job=True, account=2)), len(C.got) - n), (True, 0))
+HUB.data["slots"][1].pop("limited_until", None)
+HUB._enter(0)
+order = []
+t1 = threading.Thread(target=lambda: (HUB._enter(None), order.append("獨佔"), HUB._leave(None))); t1.start(); time.sleep(0.2)
+t2 = threading.Thread(target=lambda: (HUB._enter(1), order.append("後來的"), HUB._leave(1))); t2.start(); time.sleep(0.3)
+check("重新讀取帳號要等大家做完，後來的也讓它先", order, [])
+HUB._leave(0); t1.join(5); t2.join(5)
+check("順序", order, ["獨佔", "後來的"])
+HUB.lanes = {"main": 0, "s1": 0, "s2": time.time()}
+n = len(C.jobs)
+HUB.close_idle()
+check("閒置的視窗關掉", [(j["action"], j["lane"]) for j in C.jobs[n:]], [("close", "s1")])
+text = http("/api/accounts")["text"]
+check("給助手看的額度：說得出能派幾件，沒有信箱", ("最多同時 2 件" in text, "@" in text, "副帳 2" in text), (True, False, True))
+MULTI["on"] = False
+check("關掉時不勸使用者打開", "不要勸" in http("/api/accounts")["text"])
+
+# 新增副帳：放進空位，最多 9 個
+keep = list(HUB.data["slots"])
+http("/api/web/login", {})
+check("新增副帳：自動找空位", HUB.login, next(i for i, s in enumerate(keep) if not s))
+HUB.data["slots"] = [dict(keep[0], email=f"z{i}@x.tw") for i in range(webgem.SLOTS)]
+check("滿了會說", "最多 10 個帳號" in http("/api/web/login", {})["message"])
+HUB.data["slots"], HUB.login = keep, None
+OPENED.clear()
 
 # ---------------------------------------------------------------- 登出、Chrome 沒開
 for s in HUB.data["slots"][:2]:

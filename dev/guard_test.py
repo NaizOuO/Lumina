@@ -197,6 +197,17 @@ with tempfile.TemporaryDirectory(prefix="lumina_guard_") as tmp:
     box.ok = True
     check("本地模型沒有沙盒，照舊要問", call("run_command", {"command_line": "python a.py", "working_dir": str(W)})["asked"], True)
 
+    # 唯讀的工作
+    ro = lambda tool, args, **k: got(call(tool, args, sandbox=True, read_only=True, **k))
+    check("唯讀不能改檔", ro("edit_file", {"Path": py}), no)
+    check("唯讀可以讀檔", ro("read_file", {"Path": py})[0], "allow")
+    check("唯讀可以在沙盒裡執行", ro("run_command", {"CommandLine": "dir", "Cwd": str(W)}), yes)
+    check("唯讀不能離開沙盒", ro("run_command", {"CommandLine": "dir", "Cwd": str(W), "BypassSandbox": True}), no)
+    check("唯讀不能裝套件", ro("call_mcp_tool", {"ServerName": "lumina", "ToolName": "venv_install", "Arguments": {"packages": ["six"]}}), no)
+    box.ok = False
+    check("沒有沙盒時，唯讀不能執行指令", ro("run_command", {"CommandLine": "dir", "Cwd": str(W)}), no)
+    box.ok = True
+
     # 救不回來的刪除：真的出過事的寫法，和長得像但沒事的
     lv = lambda c: command_guard.assess("run_command", {"CommandLine": c, "Cwd": str(W)}, [W])["level"]
     for c in ("git checkout -- .", "git checkout .", "git checkout -f main", "git -C sub checkout -- a.py", "git restore a.py", "git stash drop", "git stash clear",

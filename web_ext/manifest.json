@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lumina 網頁版額度",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "讓 Lumina 使用你在這個 Chrome 登入的 Gemini 網頁版。只會操作 gemini.google.com，只和這台電腦上的 Lumina 通訊。",
   "icons": { "128": "icon.png" },
   "background": { "service_worker": "background.js" },

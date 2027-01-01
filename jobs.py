@@ -4,7 +4,7 @@
 狀態：queued → running → needs_input／needs_approval → verifying → done／failed／cancelled／uncertain
 - 伺服器是唯一的事實來源。派工的程式關掉、重開都不影響，拿編號回來問就好。
 - 每次需要回答（授權、反問）都有一個編號，先到先贏；同一題不能回答兩次。
-- 同一個工作資料夾，同時只有一件工作在改檔，不然「改了哪些檔案」會算到別人的。
+- 同一個工作資料夾，同時只有一件工作在改檔，不然「改了哪些檔案」會算到別人的。只讀不改的（read_only）可以一起跑。
 - 驗收由程式重跑，不採信模型自己說的；沒過就交回去修，最多 MAX_FIX 次。驗收用的檔案，做的人不能改。
 - uncertain：已經送出、但不知道結果。給人看，絕不自動重送。
 
@@ -44,6 +44,7 @@ GUIDE = (
 CODE_GUIDE = (
     "\n只改完成任務需要的檔案，不要重構或改動無關的部分；範圍外的想法寫成建議，不要直接做。"
     "完整內容要分清楚【已驗證】（實際執行過）、【推論】、【未測】。")
+READ_GUIDE = ("\n這件工作只能讀工作資料夾，不能改裡面的任何檔案：可能有別的工作同時在讀。要改的地方寫出檔名、行號和改法。")
 TEST_GUIDE = ("\n做完後會由程式執行驗收指令：{cmd}。全部通過才算完成；驗收用的檔案不能修改。"
               "驗收已經有了：不用再呼叫找碴子代理、不用另外寫一套驗收測試，除非上面有要求。")
 FIX_TEXT = ("程式重跑驗收，沒有通過。以下是輸出的最後一段。請找出原因修好，自己再跑一次確認。"
@@ -79,6 +80,7 @@ class Ops:
     snapshot = None      # snapshot(work_dir) → 檢查點編號
     changes = None       # changes(編號) → [{"path", "kind"}]
     dir_busy = None      # dir_busy(work_dir) → 有沒有別的對話正在用這個資料夾
+    room = None          # room(job) → 這一類模型最多同時做幾件（網頁版看有幾個副帳能用）；None 用 MAX_PARALLEL
     cites = None         # cites(job, 完整內容) → 引文核對的結果（見 cites.py）或 None
     history = None       # history(cid) → 對話紀錄或 None
     versions = None      # versions() → {"lumina", "agy"}
@@ -210,12 +212,14 @@ class Manager:
         job = {"prompt": "", "staged": [], "files": [], "accept": None, "protect": [], "minutes": LIMIT_MIN, **job}
         if job["accept"] and not job.get("work_dir"):
             raise JobError("accept（驗收指令）要和 work_dir 一起用。")
+        if job["accept"] and job.get("read_only"):
+            raise JobError("read_only 的工作不能改檔，不用給 accept。")
         if job["accept"]:
             a = self.ops.assess(job["accept"], job["work_dir"])
             if a["level"] == "block":
                 raise JobError("驗收指令不能執行：" + "；".join(a["reasons"]))
             job["accept_warn"] = a["warnings"]
-        job["sent"] = (job.get("sent") or job["prompt"]) + GUIDE.replace("{who}", job.get("caller") or "另一個 AI 助手") + (CODE_GUIDE if job.get("work_dir") else "") + \
+        job["sent"] = (job.get("sent") or job["prompt"]) + GUIDE.replace("{who}", job.get("caller") or "另一個 AI 助手") + (READ_GUIDE if job.get("read_only") else CODE_GUIDE if job.get("work_dir") else "") + \
             (TEST_GUIDE.format(cmd=job["accept"]) if job["accept"] else "")
         job.update(id=uuid.uuid4().hex[:10], status="queued", created=time.time(), started=time.time(), finished=None, tools=[],
                    answer="", error=None, tokens=0, rounds=[], asks=0, request=None, changes=[], check=None, busy_secs=0,
@@ -302,10 +306,16 @@ class Manager:
     def _turn_free(self, job):
         """輪到這件工作了嗎：資料夾沒有別人在用，同時執行的件數也沒滿。"""
         others = [j for j in self.jobs.values() if j is not job and j.get("_alive") and j.get("_go")]
-        if sum(j.get("status") not in WAITING for j in others) >= MAX_PARALLEL:      # 在等人回答的不佔名額（資料夾還是它的）
+        web = lambda j: str(j.get("model") or "").startswith("web:")       # 網頁版用副帳的額度，名額和 Antigravity 分開算
+        limit = max(1, self.ops.room(job)) if web(job) and self.ops.room else MAX_PARALLEL
+        if sum(j.get("status") not in WAITING and web(j) == web(job) for j in others) >= limit:      # 在等人回答的不佔名額（資料夾還是它的）
             return False
         wd = job.get("work_dir")
-        return not wd or not (any(j.get("work_dir") and overlap(j["work_dir"], wd) for j in others) or self.ops.dir_busy(wd))
+        if not wd:
+            return True
+        if job.get("read_only"):                      # 只讀：只要沒有派來的工作正在改就好
+            return not any(j.get("work_dir") and not j.get("read_only") and overlap(j["work_dir"], wd) for j in others)
+        return not (any(j.get("work_dir") and overlap(j["work_dir"], wd) for j in others) or self.ops.dir_busy(wd))
 
     def sharing(self, work_dir):
         """使用者要在這個資料夾開始對話：不擋使用者，但正在這裡做的工作要記下來，回報時說明改動可能混在一起。回傳那些工作。"""
@@ -333,7 +343,7 @@ class Manager:
                 job["_go"] = True
             if job.get("cancel"):
                 return self._finish(job, "cancelled", "")
-            if job.get("work_dir"):
+            if job.get("work_dir") and not job.get("read_only"):
                 if fresh or not job.get("snap"):
                     job["snap"] = self.ops.snapshot(job["work_dir"])
                 if job["accept"]:
@@ -416,7 +426,7 @@ class Manager:
         """跑一輪對話。回傳 (回答, 錯誤)。"""
         body = {"text": text, "files": job["staged"] if not job.get("last_text") else [], "model": job.get("model"),
                 "locked": job["protect"]}
-        body.update({k: v for k, v in (("code", job.get("ws")), ("project", job.get("project")),
+        body.update({k: v for k, v in (("code", job.get("ws")), ("project", job.get("project")), ("read_only", job.get("read_only")), ("account", job.get("account")),
                                        ("conversation_id", job.get("conversation_id"))) if v})
         self.save(job, status="running", last_text=text)
         reply, err, begin = "", None, time.time()
@@ -435,6 +445,8 @@ class Manager:
         try:
             for e in self.ops.chat(body):
                 ev, su = e.get("event"), e.get("step_update") or {}
+                if ev == "web_status" and e.get("slot") and job.get("slot") != e["slot"]:
+                    self.save(job, slot=e["slot"])
                 if ev == "run":
                     job["run_id"] = e.get("run_id")
                     if job.get("cancel") or job.get("timeout"):             # 送出的同時按了取消，或還沒開始就超時
@@ -538,11 +550,11 @@ def report(job, detail="brief"):
                 f"請先問使用者，再用 lumina_approve（job_id={jid}、request_id={r['id']}）回答 allow／allow_all／deny。不要自己替使用者決定。")
     if st in WORKING + WAITING:
         used = "、".join(job["tools"][-6:]) or "還在讀內容"
-        what = {"queued": "排隊中（同一個資料夾有別的工作在跑，或同時執行的件數滿了）", "verifying": "正在跑驗收"}.get(st, f"處理中，最近用的工具：{used}")
+        what = {"queued": "排隊中（同一個資料夾有別的工作在改，或同時執行的件數滿了）", "verifying": "正在跑驗收"}.get(st, f"處理中，最近用的工具：{used}")
         return f"還沒好（已經 {mins:.1f} 分鐘）：{what}。請再呼叫 lumina_result（job_id={jid}）繼續等。"
     head = [f"狀態：{ {'done': '完成', 'failed': '失敗', 'cancelled': '已取消', 'uncertain': '不確定有沒有送出，請人看過再決定，不要重送'}[st] }"
             f"｜{mins:.1f} 分鐘" + (f"｜{job['tokens']:,} tokens" if job.get("tokens") else ""),
-            f"conversation_id：{job.get('conversation_id')}（追問時帶上）"]
+            f"conversation_id：{job.get('conversation_id')}（追問時帶上）" + (f"｜用副帳 {job['slot']}" if job.get("slot") else "")]
     if job.get("error"):
         head.append(f"問題：{str(job['error'])[:600]}")
     c = job.get("check")
@@ -552,7 +564,7 @@ def report(job, detail="brief"):
         if not c["ok"]:
             head.append("驗收輸出：\n" + c["output"][-700:])
     ch = job.get("changes") or []
-    if job.get("work_dir"):
+    if job.get("work_dir") and not job.get("read_only"):
         names = {"added": "新增", "modified": "修改", "deleted": "刪除"}
         head.append("改動的檔案（程式比對）：" + ("、".join(f"{names[x['kind']]} {x['path']}" for x in ch[:15]) +
                                         (f"…共 {len(ch)} 個" if len(ch) > 15 else "") if ch else "沒有"))
