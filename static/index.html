@@ -2893,7 +2893,7 @@ async function loadJobs(){
     const r = document.createElement("div"); r.className = "jrow";
     r.innerHTML = `<button class="jgo"><b></b><span></span></button>`;
     const go = r.querySelector(".jgo"), on = live.includes(j), wait = j.status.startsWith("needs_");
-    go.querySelector("b").textContent = j.recipe ? `${j.recipe}${j.prompt ? "：" + j.prompt : ""}` : j.prompt;
+    go.querySelector("b").textContent = j.title ? j.title : j.recipe ? `${j.recipe}${j.prompt ? "：" + j.prompt : ""}` : j.prompt;
     const mins = Math.max(0, Math.round(((on ? Date.now() / 1000 : j.finished) - j.started) / 60));
     go.querySelector("span").textContent = `${(JOB_TEXT[j.status] || j.status).replace("{who}", j.caller || "派工的 AI")} · ${j.caller ? j.caller + " · " : ""}${mins} 分${on && !wait && j.tool ? " · " + j.tool : ""}${j.ok === false ? " · 驗收沒過" : ""}`;
     go.querySelector("span").classList.toggle("wait", wait);

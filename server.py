@@ -2703,13 +2703,19 @@ def save_turn(cid, model, user_msg, reply, project=None, code=None):
         write_hist(h)
 
 
-def save_pending(cid, user_msg, project, code=None, model=None):
-    """新對話一建立就先存一筆（使用者的訊息 + 回答中…），左側清單馬上看得到；回答完由 save_turn 換成真正的內容。"""
+def given_title(d):
+    """呼叫端自己給的標題：一行、最多 40 個字。"""
+    return " ".join(str(d.get("title") or "").split())[:40]
+
+
+def save_pending(cid, user_msg, project, code=None, model=None, plain=False, title=""):
+    """新對話一建立就先存一筆（使用者的訊息 + 回答中…），左側清單馬上看得到；回答完由 save_turn 換成真正的內容。
+    plain：不請模型取標題，用給的 title，沒給就用開頭幾個字（下次啟動補標題時也跳過）。"""
     with HIST_LOCK:
         if load_hist(cid):
             return
-        write_hist({"id": cid, "title": (user_msg["text"] or "（附件）")[:40], "created": time.time(),
-                    "updated": time.time(), "project": project, "code": code, "model": model,
+        write_hist({"id": cid, "title": title or (user_msg["text"] or "（附件）")[:40], "created": time.time(),
+                    "updated": time.time(), "project": project, "code": code, "model": model, **({"auto_titled": True} if plain else {}),
                     "messages": [user_msg, {"role": "assistant", "text": "（回答中…）", "pending": True}]})
 
 
@@ -3126,7 +3132,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/accounts":             # 給派工的助手看：有哪些額度、現在能同時派幾件（不含信箱）
             return self.send_json({"text": accounts_text()})
         if u.path == "/api/jobs":                 # 別的程式派的工作（網頁顯示進度用；不含能拿來回答授權的東西）
-            keys = ("id", "status", "prompt", "recipe", "started", "finished", "conversation_id", "project", "ws", "work_dir", "error", "caller")
+            keys = ("id", "status", "title", "prompt", "recipe", "started", "finished", "conversation_id", "project", "ws", "work_dir", "error", "caller")
             rows = [{**{k: j.get(k) for k in keys}, "tool": (j.get("tools") or [""])[-1], "ok": (j.get("check") or {}).get("ok"),
                      "asks": (j.get("request") or {}).get("text", "")[:300]} for j in JOBS.recent(20)]
             for r in rows:
@@ -3669,6 +3675,10 @@ class Handler(BaseHTTPRequestHandler):
                                        else "這個專案沒有 SPEC.md，從使用者的需求推出程式該做到什麼。")
             d["conversation_id"], d["fork"] = None, None
         role = "redteam" if red else ("plan" if plan else "")
+        # 別的程式直接送來的工作，通常做完就刪，沒有人看標題；取一次要約 14,000 tokens 的主帳額度。
+        # lumina_ask 派的（listed）會留在清單裡給人找，照樣取。呼叫端自己給了標題就用它的，都不用取。
+        title = given_title(d)
+        script = bool(title) or (bool(d.get("job")) and not d.get("listed"))
         pr = None if ws else load_project(d.get("project"))
         # 重問 / 編輯：fork = {"from": 舊對話 id, "keep": 保留前幾則訊息}
         fork, old, prior = d.get("fork"), None, []
@@ -3895,8 +3905,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.busy.add(new_cid); BUSY.add(new_cid)
                 if is_new and new_cid:          # 新對話：馬上出現在左側清單，標題也先用問題產生
                     save_pending(new_cid, {"role": "user", "text": text, "files": files, "t": started},
-                                 pr["id"] if pr else None, ws["id"] if ws else None, model)
-                    threading.Thread(target=auto_title, args=(new_cid, text, ""), daemon=True).start()
+                                 pr["id"] if pr else None, ws["id"] if ws else None, model, plain=script, title=title)
+                    if not script:
+                        threading.Thread(target=auto_title, args=(new_cid, text, ""), daemon=True).start()
                     emit({"event": "conv_created", "conversation_id": new_cid})
                 if not think_stop:              # 開始讀 agy 的紀錄檔，把思考過程即時送到畫面
                     threading.Thread(target=tail_thinking, args=(new_cid, emit, think_stop, thoughts), daemon=True).start()
@@ -4346,7 +4357,7 @@ def create_job(d):
             raise jobs.JobError("Lumina 還沒有可以用的模型。請使用者打開 Lumina 首頁，照畫面選一個來源。")
     if d.get("read_only") and not wd:
         raise jobs.JobError("read_only 要和 work_dir 一起用。沒有 work_dir 的工作本來就不能改檔。")
-    job = JOBS.create(prompt=prompt, sent=text, recipe=recipe or None, files=files, notes=notes, protect=protect,
+    job = JOBS.create(prompt=prompt, sent=text, recipe=recipe or None, title=given_title(d) or None, files=files, notes=notes, protect=protect,
                       caller=re.sub(r"[^\w .-]", "", str(d.get("caller") or ""))[:30].strip() or None,
                       staged=[f if inside_wd(f) else stage_file(f) for f in files], model=model, conversation_id=cid,
                       project=pr["id"] if pr else None, ws=ws["id"] if ws else None, work_dir=wd,
@@ -4360,7 +4371,7 @@ def create_job(d):
 def _self_chat(body):
     """工作用跟網頁一樣的入口（/api/chat）跑對話：同一套授權、紀錄、檢查點，不另外寫一份。"""
     url = f"http://{HOST}:{PORT}"
-    req = urllib.request.Request(url + "/api/chat", json.dumps({**body, "job": True}).encode("utf-8"),
+    req = urllib.request.Request(url + "/api/chat", json.dumps({**body, "job": True, "listed": True}).encode("utf-8"),
                                  {"Content-Type": "application/json", "Origin": url})
     with urllib.request.urlopen(req, timeout=7 * 3600) as r:
         for line in r:

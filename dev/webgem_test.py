@@ -676,6 +676,27 @@ check("重設時間", [f(t) for t in ("將於下午11:35 重設", "將於上午4
 check("用量看不懂就不猜", webgem.parse_usage({"text": "歡迎使用\n100% 免費"}), {})
 check("剩餘換算成已用", webgem.parse_usage({"text": "5-hour limit\n77% remaining"})["h5"], 23.0)
 
+# ---------------------------------------------------------------- 標題：別的程式送來的不取，省主帳額度
+TITLED = []
+server.auto_title = lambda cid, q, a: TITLED.append(q)
+C.script = ["答"] * 3
+made = [chat(q, **k)[-1]["conversation_id"] for q, k in (("自己問的", {}), ("程式送的", {"job": True}), ("助手派的", {"job": True, "listed": True}))]
+check("自己問的、助手派的取標題，程式送的不取", settle(lambda: len(TITLED) >= 2) and sorted(TITLED), sorted(["自己問的", "助手派的"]))
+check("程式送的用開頭幾個字", server.load_hist(made[1])["title"], "程式送的")
+TITLED.clear()
+C.script = ["答"] * 3
+long_title = "  很長的\n標題 " + "字" * 60
+given = [chat("內容", **k)[-1]["conversation_id"] for k in ({"job": True, "title": "12/30 盤後截圖"}, {"job": True, "listed": True, "title": "助手給的標題"}, {"title": long_title})]
+got = [server.load_hist(c)["title"] for c in given]
+check("給了標題就照用，都不請模型取", (got[:2], TITLED), (["12/30 盤後截圖", "助手給的標題"], []))
+check("標題只留一行、最多 40 個字", (got[2].startswith("很長的 標題 字"), len(got[2])), (True, 40))
+C.script = ["再答"]
+chat("追問", conversation_id=given[0], title="不該換掉")
+check("追問時給的標題不會蓋掉原本的", server.load_hist(given[0])["title"], "12/30 盤後截圖")
+server.retitle_legacy()
+check("重開 Lumina 也不會補取", ("自己問的" in TITLED, "程式送的" in TITLED, "內容" in TITLED), (True, False, False))
+check("派工走的入口有標記", '"listed": True' in Path(server.__file__).read_text(encoding="utf-8").split("def _self_chat")[1][:600])
+
 # ---------------------------------------------------------------- Chrome 剛被關掉
 import socket  # noqa: E402
 

@@ -84,14 +84,15 @@ def tools():
            "recipe": text("範本名稱。括號裡是變數，有 * 的必填，其他可以不給。" + (f"現有：{names}" if names else "目前沒有範本")),
            "vars": {"type": "object", "description": "範本的變數，例如 {\"問題\": \"…\"}", "additionalProperties": {"type": "string"}},
            "purpose": text("結果要拿來做什麼，一句話"),
+           "title": text("對話標題，6～16 字。開新對話時都給，不然要另外花額度取"),
            "files": paths("本機檔案的完整路徑"),
            "conversation_id": text("接著之前的對話追問（lumina_result 會給），專案和資料夾會沿用"),
            "project": text("專案名稱或 id：帶上它的指示、記憶和檔案（只能讀）"),
            "work_dir": text("要改檔或執行指令時，填工作資料夾的完整路徑。影片超過 100 MB 也要給（填影片所在的資料夾，影片照樣放在 files），它才能切段"),
            "accept": text("驗收指令，在 work_dir 裡執行，例如 python test.py，結束碼 0 算通過。直接填就好，會在沙盒外由程式執行；指令裡的測試檔 Lumina 不能改"),
            "read_only": {"type": "boolean", "description": "只讀 work_dir、不改檔（審查、找問題、整理）。同一個資料夾的唯讀工作可以同時跑好幾件；會改檔的一次只有一件"},
-           "account": num("通常不用給。只用在 web: 開頭的模型：指定第幾個副帳，見 lumina_accounts"),
-           "protect": paths("其他不准 Lumina 改的檔案（工作資料夾裡的）"),
+           "account": num("只用在 web: 開頭的模型：指定第幾個副帳，通常不用給"),
+           "protect": paths("工作資料夾裡其他不准改的檔案"),
            "model": text("通常不用給。要挑時先看 lumina_models，它會說每個適合做什麼")}),
         T("lumina_result", "拿 lumina_ask 的結果；還沒好會回報進度，再呼叫一次就好。你重開過也拿得到。"
           "長的回答先給摘要、標題行號和全文路徑，需要細節再讀那個檔案的對應行。",
@@ -169,7 +170,7 @@ def send_job(action, data, timeout=60):
 
 
 def t_ask(a):
-    keys = ("prompt", "recipe", "vars", "purpose", "files", "conversation_id", "project", "work_dir", "accept", "protect", "model", "read_only", "account")
+    keys = ("prompt", "recipe", "vars", "purpose", "title", "files", "conversation_id", "project", "work_dir", "accept", "protect", "model", "read_only", "account")
     r = send_job("create", {**{k: a[k] for k in keys if a.get(k)}, "caller": caller()})
     where = "、".join(([f"工作資料夾 {r['work_dir']}{'，唯讀' if a.get('read_only') else ''}"] if r.get("work_dir") else []) +
                      ([f"專案「{r['project']}」"] if r.get("project") else [])) or \

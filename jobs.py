@@ -426,7 +426,7 @@ class Manager:
         """跑一輪對話。回傳 (回答, 錯誤)。"""
         body = {"text": text, "files": job["staged"] if not job.get("last_text") else [], "model": job.get("model"),
                 "locked": job["protect"]}
-        body.update({k: v for k, v in (("code", job.get("ws")), ("project", job.get("project")), ("read_only", job.get("read_only")), ("account", job.get("account")),
+        body.update({k: v for k, v in (("code", job.get("ws")), ("project", job.get("project")), ("title", job.get("title")), ("read_only", job.get("read_only")), ("account", job.get("account")),
                                        ("conversation_id", job.get("conversation_id"))) if v})
         self.save(job, status="running", last_text=text)
         reply, err, begin = "", None, time.time()

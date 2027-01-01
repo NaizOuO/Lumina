@@ -141,6 +141,10 @@ j = ask(prompt="基本題")
 r = result(j)
 check("只給 prompt 就能用", "短短的答案" in r and "狀態：完成" in r)
 check("回報對話編號", "c-基本題" in r)
+Model.script["有標題"] = ["答"]
+j = ask(prompt="有標題的工作", title="整理會議重點")
+result(j)
+check("給的標題有帶到對話和派工清單", (Model.sent[-1].get("title"), next(x["title"] for x in bridge.get("/api/jobs")["items"] if x["id"] == j)), ("整理會議重點", "整理會議重點"))
 
 # ---- 短結果 ----
 full = "## 第一節\n" + "內容" * 1500 + "\n```\n## 不是標題\n```\n## 第二節\n結尾"

@@ -2,6 +2,11 @@
 
 版本號：第一個數字是大改版，第二個是新功能，第三個是修正。更早的版本看 [Releases](https://github.com/NaizOuO/Lumina/releases)。
 
+## 未發布
+
+- 派工可以直接給標題：`/api/chat` 和 `lumina_ask` 的 `title`。給了就照用，每段新對話省約 14,000 tokens 的主帳額度。
+- 別的程式用 `/api/chat` 送來的工作（`job: true`）沒給標題時，用開頭幾個字，不再請模型取。
+
 ## 3.0.1（2027-01-02）
 
 ### 修正（Gemini 網頁版）
