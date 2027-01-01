@@ -2,6 +2,8 @@
 # 這個檔案要存成 UTF-8（含 BOM）。-Quiet 給測試用：不問；-All 連個人資料一起移到資源回收筒。
 param([switch]$Quiet, [switch]$All)
 $ErrorActionPreference = 'Stop'
+# 從 PowerShell 7 裡打開時，會帶著 7 的模組路徑，這裡（Windows 內建的 5.1）會載入錯的模組
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') }
 $Root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
 # 直接看 Windows 的顯示語言：主控台是 UTF-8 時，Get-UICulture 會變成英文
 $Lang = "$(@((Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue).PreferredUILanguages)[0])".Split('-')[0]

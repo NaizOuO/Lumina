@@ -2,6 +2,8 @@
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/NaizOuO/Lumina/main/install.ps1 | iex"
 # LUMINA_DIR: another folder. LUMINA_ZIP: a zip you already downloaded. LUMINA_NO_START=1: do not open it.
 & {
+  # Started from PowerShell 7, Windows PowerShell would load PowerShell 7's modules and fail.
+  if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') }
   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $dir = if ($env:LUMINA_DIR) { $env:LUMINA_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\Lumina' }

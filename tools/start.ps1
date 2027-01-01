@@ -2,6 +2,8 @@
 # Lumina.cmd、啟動.vbs、桌面捷徑都是執行這一支。這個檔案要存成 UTF-8（含 BOM），Windows PowerShell 才讀得到中文。
 param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
+# 從 PowerShell 7 裡打開時，會帶著 7 的模組路徑，這裡（Windows 內建的 5.1）會載入錯的模組
+if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') }
 $Root = Split-Path -Parent $PSScriptRoot
 $Port = if ($env:AGUI_PORT) { $env:AGUI_PORT } else { '8765' }
 $Url = "http://127.0.0.1:$Port/"
