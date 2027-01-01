@@ -78,6 +78,8 @@ Windows 設定 → 應用程式 → 已安裝的應用程式 → Lumina →「�
 
 設定 → 帳號與模型，打開「使用 Gemini 網頁版的額度」後，按左下角的帳號 →「新增副帳」。主帳加副帳最多 10 個，平常一次用一個，用完由你決定換哪一個。
 
+Gemini 網頁的顯示語言請用中文或英文。日文有支援，但還沒有用真的日文帳號試過；其他語言認不出按鈕和用量。
+
 「多帳號同時進行」會讓每個副帳同時工作。**Google 不允許用多個帳號繞過額度限制，有人整個帳號因此被停用，主帳也可能受影響。** 要不要開由你決定。
 
 「額度不夠時」可以用自己的話寫怎麼分配，例如「主帳每週快用完時，審稿改用副帳，不用問我」。接上的 AI 助手會照著判斷，沒寫到的才問你。
@@ -117,9 +119,9 @@ Windows 設定 → 應用程式 → 已安裝的應用程式 → Lumina →「�
 
 ## 開發
 
-只用 Python 標準函式庫，`python server.py` 就能跑。測試在 `dev/`，不連網、不花額度：`python -X utf8 dev/job_test.py`。改了介面文字要跑 `dev/i18n_test.py`。
+看 [CONTRIBUTING.md](CONTRIBUTING.md)。更新紀錄在 [CHANGELOG.md](CHANGELOG.md)，安全問題看 [SECURITY.md](SECURITY.md)，用到的第三方元件看 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
-發布：合併到 `main` 之後 `python release.py 3.0.1 "更新內容"`。
+Lumina 是個人做的，和 Google、Anthropic、OpenAI 沒有關係。
 
 ---
 
@@ -135,7 +137,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Nai
 
 Python is not required; Lumina offers to download its own copy. The app is not code-signed, so Windows may show a SmartScreen warning. On first start, choose a source and sign in. Automating Gemini web is against Google's terms, so don't use an important account for it.
 
-**Update:** click the orange version number. **Uninstall:** Windows Settings → Apps → Lumina, or run `Uninstall.cmd`. Your chats and files are kept unless you tick the box. **Language:** Settings → General.
+**Update:** click the orange version number. **Uninstall:** Windows Settings → Apps → Lumina, or run `Uninstall.cmd`. Your chats and files are kept unless you tick the box. **Language:** Settings → General. For Gemini web, set the Gemini site itself to English or Chinese; Japanese is supported but untested, and other languages are not recognized.
 
 ## 日本語
 

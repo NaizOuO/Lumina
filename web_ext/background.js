@@ -2,7 +2,7 @@
 // 改自使用者自己的 stock腳本\gemini_bridge：同一個最小化視窗、同一個分頁，不搶焦點。
 // lane：用哪個視窗。平常只有 main；多帳號同時進行時每個副帳一個，因為同一個視窗裡沒在前面的分頁會停止更新。
 importScripts("config.js");               // Lumina 啟動時寫入：LUMINA = {server, token}
-const BUILD = "0.1.12";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
+const BUILD = "0.1.13";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
 const HOME = "https://gemini.google.com";
 let polling = false;
 

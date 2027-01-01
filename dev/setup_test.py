@@ -4,15 +4,16 @@
     python -X utf8 dev/setup_test.py
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import tomllib
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -53,6 +54,12 @@ check("別的錯誤不當成額度", quota.explain("invalid model selection"), "
 check("沒有原則時叫它先問", "先問使用者" in quota.rule_text(""))
 check("有原則就照做", "審稿用副帳" in quota.rule_text(" 審稿用副帳 ") and "不用再問" in quota.rule_text("審稿用副帳"))
 
+# ---- 日文的 Gemini 用量頁（照字面推測的樣子，沒有真的日文帳號可以對） ----
+import webgem        # noqa: E402
+u = webgem.parse_usage({"text": "現在の使用状況\n5 時間の上限\n40% 使用\n午後11:35 にリセット\n週間の上限\n残り 80%\n12月9日 にリセット"})
+check("日文的用量", (u.get("h5"), u.get("week"), "h5_reset" in u, "week_reset" in u), (40.0, 20.0, True, True))
+check("日文的上午下午", time.strftime("%H:%M", time.localtime(webgem.reset_time("午後3:05 にリセット"))), "15:05")
+
 # ---- 助手的通行碼 ----
 A = assistants.Assistants(T / "setting", ROOT)
 s = A.add("codex")
@@ -65,12 +72,18 @@ check("不認得的", (A.find("x"), A.find("")), (None, None))
 check("橋接程式拿到自己的", assistants.token_for(T, ["x", "--as", "codex"]), tok)
 check("沒有代號用舊的", assistants.token_for(T, ["x"]), "old")
 check("代號不能是路徑", assistants.token_for(T, ["x", "--as", "../x"]), "old")
-check("Codex 的設定是合法的 TOML", tomllib.loads(s["text"])["mcp_servers"]["lumina"]["args"][1:], ["--as", "codex"])
+try:
+    import tomllib                          # Python 3.11 以上才有
+except ImportError:
+    tomllib = None
+if tomllib:
+    check("Codex 的設定是合法的 TOML", tomllib.loads(s["text"])["mcp_servers"]["lumina"]["args"][1:], ["--as", "codex"])
 check("桌面版的設定是合法的 JSON", json.loads(A.setup("claude-desktop")["text"])["mcpServers"]["lumina"]["env"], {"PYTHONUTF8": "1"})
 
 # ---- 伺服器：通行碼、不能改檔、額度原則 ----
 server.SETTING_DIR, server.SETTINGS, server.USAGE_CACHE = T / "setting", T / "setting" / "config.json", T / "usage.json"
 server.ASSIST = A
+server.agy_installed = lambda: True          # 測試不需要真的裝 Antigravity
 server.JOBS = jobs.Manager(T / "jobs", server.JobOps())
 made = []
 server.JOBS.create = lambda **k: made.append(k) or {"id": "j1", **k}
@@ -134,6 +147,40 @@ try:
     check("背景小工作不跑", "跑了")
 except RuntimeError as e:
     check("背景小工作不跑", "Antigravity" in str(e))
+check("登出時不當成模型下架", r.get("stale"))
+
+# ---- 設定：同時讀寫不會變回預設值，只改有送出的項目 ----
+server.save_settings({"instructions": "我的指示", "font_size": "large"})
+stop, seen = threading.Event(), []
+reader = [threading.Thread(target=lambda: [seen.append(server.load_settings()["instructions"]) for _ in iter(lambda: stop.is_set(), True)], daemon=True) for _ in range(3)]
+[t.start() for t in reader]
+for n in range(60):
+    server.save_settings({"bg_alpha": n})
+stop.set()
+[t.join() for t in reader]
+check("邊寫邊讀都是完整的", set(seen), {"我的指示"})
+call("/api/settings", {"font_size": "small"})
+check("只改有送出的", (server.load_settings()["font_size"], server.load_settings()["instructions"], server.load_settings()["bg_alpha"]), ("small", "我的指示", 59))
+call("/api/settings", {"instructions": server.DEFAULT_INSTRUCTIONS["zh"]})
+call("/api/settings", {"lang": "ja"})
+check("換語言時沒改過的指示跟著換", server.load_settings()["instructions"], server.DEFAULT_INSTRUCTIONS["ja"])
+check("沒有留下暫存檔", list((T / "setting").glob("*.tmp")), [])
+
+# ---- 前端元件跟著程式附，不從外部載入 ----
+page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+check("沒有從外部網站載入程式", re.findall(r'<(?:script|link)[^>]+(?:src|href)="https?:[^"]+', page), [])
+for f in re.findall(r'(?:src|href)="(/vendor/[^"]+)"', page):
+    q = urllib.request.urlopen(URL + f, timeout=10)
+    check(f"{f} 讀得到", (q.status, "css" in q.headers["Content-Type"] or "javascript" in q.headers["Content-Type"]), (200, True))
+check("字型讀得到", urllib.request.urlopen(URL + "/vendor/katex/fonts/KaTeX_Main-Regular.woff2", timeout=10).headers["Content-Type"], "font/woff2")
+check("不能讀到外面", "error" in call("/vendor/..%2f..%2fserver.py"))
+
+# ---- 舊的桌面捷徑 ----
+lnk = T / "Lumina.lnk"
+lnk.write_bytes(b"L\0" + f"C:\\Windows\\System32\\wscript.exe \"{server.ROOT}\\x.vbs\"".encode("utf-16-le"))
+check("認得靠 VBScript 的捷徑", server.needs_vbs(lnk))
+lnk.write_bytes(f"C:\\Windows\\System32\\wscript.exe D:\\別的\\x.vbs".encode("utf-16-le"))
+check("別的資料夾的不動", server.needs_vbs(lnk), False)
 srv.shutdown()
 
 # ---- 本地模型沒有沙盒：自動模式下不跑會刪整個資料夾的程式，其他照常 ----
@@ -153,6 +200,27 @@ check("用到的模組都有打包", sorted(m for m in need if f"{m}.py" not in 
 for f in ("tools/start.ps1", "tools/uninstall.ps1"):
     check(f"{f} 開頭有 BOM", (ROOT / f).read_bytes()[:3], b"\xef\xbb\xbf")
 check("install.ps1 只有英文字元", (ROOT / "install.ps1").read_bytes().isascii())
+
+# ---- 一行安裝：中斷過的要能重來，解除安裝留下的資料要保留 ----
+def install(zip_, dest):
+    env = {**os.environ, "LUMINA_ZIP": str(zip_), "LUMINA_DIR": str(dest), "LUMINA_NO_START": "1"}
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", f"Get-Content -Raw '{ROOT / 'install.ps1'}' | Invoke-Expression"], env=env, capture_output=True, timeout=60)
+
+
+z = T / "l.zip"
+with zipfile.ZipFile(z, "w") as f:
+    for n in ("server.py", "version.py", "static/a.txt", "tools/start.ps1"):
+        f.writestr(f"Lumina/{n}", "new")
+dest = T / "inst" / "Lumina"
+(T / "inst" / "Lumina.installing").mkdir(parents=True)                       # 上次做到一半
+(T / "inst" / "Lumina.installing" / "junk").write_text("x")
+r = install(z, dest)
+check("安裝完成", (r.returncode, sorted(p.name for p in dest.iterdir()), (T / "inst" / "Lumina.installing").exists()), (0, ["server.py", "static", "tools", "version.py"], False))
+(dest / "server.py").unlink()
+(dest / "data").mkdir()
+(dest / "data" / "me.json").write_text("mine")
+install(z, dest)
+check("重裝保留原本的資料", ((dest / "data" / "me.json").read_text(), (dest / "server.py").read_text()), ("mine", "new"))
 
 # ---- 解除安裝：在暫存資料夾放一份假的，真的跑一次 ----
 

@@ -1,0 +1,33 @@
+name: test
+on:
+  push:
+    branches: [main, testing]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run tests
+        shell: pwsh
+        run: |
+          $bad = @()
+          foreach ($t in Get-ChildItem dev/*_test.py) {
+            Write-Host "== $($t.Name)"
+            python -X utf8 $t.FullName
+            if ($LASTEXITCODE) { $bad += $t.Name }
+          }
+          if ($bad) { Write-Host "FAILED: $($bad -join ', ')"; exit 1 }

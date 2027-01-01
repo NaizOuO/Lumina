@@ -51,22 +51,22 @@ def reset_time(text, now=None):
     """「將於下午11:35 重設」「將於12月9日 重設」「resets at 11:35 PM」→ 時間戳；看不懂回傳 None。"""
     now, s = now or datetime.now(), str(text or "")
     day = re.search(r"(\d{1,2})\s*月\s*(\d{1,2})\s*日", s)
-    clock = re.search(r"(上午|下午|凌晨|晚上|中午)?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?", s, re.I)
+    clock = re.search(r"(上午|下午|凌晨|晚上|中午|午前|午後)?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?", s, re.I)
     if not day and not clock:
-        rel = re.search(r"(\d+)\s*(天|day|小時|hour|hr|分鐘|分|min)", s, re.I)
+        rel = re.search(r"(\d+)\s*(天|日|day|小時|時間|hour|hr|分鐘|分|min)", s, re.I)
         if not rel:
             return None
         n, u = int(rel.group(1)), rel.group(2).lower()
-        more = re.search(r"(?:小時|hours?|hr)\D{0,6}(\d+)\s*(?:分|min)", s, re.I) if u in ("小時", "hour", "hr") else None
-        d = timedelta(days=n) if u in ("天", "day") else timedelta(hours=n, minutes=int(more.group(1)) if more else 0) \
-            if u in ("小時", "hour", "hr") else timedelta(minutes=n)
+        more = re.search(r"(?:小時|時間|hours?|hr)\D{0,6}(\d+)\s*(?:分|min)", s, re.I) if u in ("小時", "時間", "hour", "hr") else None
+        d = timedelta(days=n) if u in ("天", "日", "day") else timedelta(hours=n, minutes=int(more.group(1)) if more else 0) \
+            if u in ("小時", "時間", "hour", "hr") else timedelta(minutes=n)
         return (now + d).timestamp()
     t = now.replace(second=0, microsecond=0, hour=0, minute=0)
     if clock:
         h, m, tag = int(clock.group(2)), int(clock.group(3)), (clock.group(1) or clock.group(4) or "").upper()
-        if tag in ("下午", "晚上", "PM", "中午") and h < 12:
+        if tag in ("下午", "晚上", "PM", "中午", "午後") and h < 12:
             h += 12
-        if tag in ("上午", "凌晨", "AM") and h == 12:
+        if tag in ("上午", "凌晨", "AM", "午前") and h == 12:
             h = 0
         if h > 23 or m > 59:
             return None
@@ -89,8 +89,8 @@ def parse_usage(raw, now=None):
     lines = [x.strip() for x in str((raw or {}).get("text") or "").splitlines() if x.strip()]
     where = None
     for ln in lines:
-        week = re.search(r"每週|每周|一週|本週|weekly|week", ln, re.I)
-        five = re.search(r"5\s*小時|五小時|5[\s-]*hour|目前用量|current usage", ln, re.I)
+        week = re.search(r"每週|每周|一週|本週|週間|毎週|今週|weekly|week", ln, re.I)
+        five = re.search(r"5\s*小時|五小時|5\s*時間|5[\s-]*hour|目前用量|現在の使用|current usage", ln, re.I)
         if week or five:
             where = "week" if week and not five else "h5"
         if not where:
@@ -98,9 +98,9 @@ def parse_usage(raw, now=None):
         p = re.search(r"(\d{1,3}(?:\.\d+)?)\s*%", ln)
         if p and where not in out and float(p.group(1)) <= 100:
             v = float(p.group(1))
-            left = re.search(r"剩餘|剩下|還有|remaining|left", ln, re.I)
+            left = re.search(r"剩餘|剩下|還有|残り|remaining|left", ln, re.I)
             out[where] = round(100 - v if left else v, 1)
-        if re.search(r"重設|重置|更新|refresh|reset", ln, re.I) and where + "_reset" not in out:
+        if re.search(r"重設|重置|更新|リセット|refresh|reset", ln, re.I) and where + "_reset" not in out:
             t = reset_time(ln, now)
             if t:
                 out[where + "_reset"] = t
@@ -130,7 +130,7 @@ def parse_levels(raw):
 
 def slot_levels(s):
     """這一格能選的思考程度。選單有「思考程度」但這次沒讀到選項時，先當作平常的三種；送出前會到網頁上核對。"""
-    return s.get("levels") or (list(USUAL_LEVELS) if any(re.match(r"思考程度|Thinking", str(x or "")) for x in s.get("menu_raw") or []) else [])
+    return s.get("levels") or (list(USUAL_LEVELS) if any(re.match(r"思考程度|思考レベル|思考の深さ|Thinking", str(x or "")) for x in s.get("menu_raw") or []) else [])
 
 
 def split_model(name):

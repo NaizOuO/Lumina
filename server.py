@@ -1366,7 +1366,8 @@ def register_app(only_update=False):
 def create_shortcut():
     """在桌面和開始功能表建立「Lumina」捷徑。已存在就覆蓋（例如資料夾搬過）。不用 wscript：Windows 之後會拿掉 VBScript。"""
     script = ("$ws = New-Object -ComObject WScript.Shell; "
-              "foreach ($l in $env:AGUI_LNK, (Join-Path ([Environment]::GetFolderPath('Programs')) 'Lumina.lnk')) { "
+              "$m = [Environment]::GetFolderPath('Programs'); "
+              "foreach ($l in @($env:AGUI_LNK) + $(if ($m) { Join-Path $m 'Lumina.lnk' })) { "
               "$s = $ws.CreateShortcut($l); "
               "$s.TargetPath = Join-Path $env:WINDIR 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'; "
               "$s.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $env:AGUI_START + '\"'; "
@@ -1390,9 +1391,25 @@ def create_shortcut():
     return lnk
 
 
+def needs_vbs(lnk):
+    """這個捷徑是不是用 wscript 打開這個資料夾的 Lumina（v2.4.7 以前建的）。"""
+    try:
+        raw = lnk.read_bytes()
+    except OSError:
+        return False
+    text = (raw.decode("utf-16-le", "ignore") + raw[1:].decode("utf-16-le", "ignore") + raw.decode("latin-1")).lower()
+    return "wscript.exe" in text and str(ROOT).lower() in text
+
+
 def migrate_shortcut():
-    """改名 Lumina 後：桌面上舊的「Antigravity UI」捷徑換成新名稱與新圖示（使用者沒建過捷徑就不動）。"""
+    """桌面上的舊捷徑換成新的：改名前的「Antigravity UI」，和靠 VBScript 打開的。使用者沒建過捷徑就不動。"""
     old = desktop_dir() / OLD_SHORTCUT
+    if not old.exists() and needs_vbs(desktop_dir() / SHORTCUT_NAME):
+        try:
+            create_shortcut()
+        except Exception:
+            pass
+        return
     if old.exists():
         try:
             create_shortcut()
@@ -1752,10 +1769,31 @@ def local_cmd(prompt, model, cwd, work_dir, cid, ref_dir=None):
     return cmd, env
 
 
+SETTINGS_LOCK = threading.RLock()
+
+
+def save_settings(new):
+    """改幾項設定，回傳改完的整份。先寫暫存檔再換名：寫到一半被別人讀到的話，會被當成壞掉而變回預設值。"""
+    with SETTINGS_LOCK:
+        s = {**load_settings(), **new}
+        tmp = SETTINGS.with_name(f"config.{uuid.uuid4().hex[:6]}.tmp")
+        tmp.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+        for i in range(20):
+            try:
+                os.replace(tmp, SETTINGS)
+                return s
+            except PermissionError:                # 剛好有人在讀
+                time.sleep(0.03 * (i + 1))
+        tmp.unlink(missing_ok=True)
+        raise OSError("設定檔正在被別的程式使用，沒有存到。")
+
+
 def load_settings():
     try:
         # utf-8-sig：使用者用記事本編輯過的檔案開頭可能有 BOM
-        s = {**DEFAULT_SETTINGS, **json.loads(SETTINGS.read_text(encoding="utf-8-sig"))}
+        with SETTINGS_LOCK:                    # 正在存的時候等一下，不要和換檔撞在一起
+            text = SETTINGS.read_text(encoding="utf-8-sig")
+        s = {**DEFAULT_SETTINGS, **json.loads(text)}
     except (OSError, ValueError):
         return dict(DEFAULT_SETTINGS)
     if s.get("default_model"):           # 預設模型已下架：改成替代模型（用已經抓到的清單，不在這裡呼叫 agy）
@@ -2905,6 +2943,11 @@ class Handler(BaseHTTPRequestHandler):
             if lang in LANGS and lang != "zh":
                 page = page.replace(b'<html lang="zh-Hant" data-lang="zh">', f'<html lang="{LANGS[lang][0]}" data-lang="{lang}">'.encode(), 1)
             return self.send_bytes(page, "text/html; charset=utf-8")
+        if u.path.startswith("/vendor/"):           # 跟著程式附的前端元件（KaTeX、marked、DOMPurify）
+            p = STATIC / "vendor" / unquote(u.path[8:])
+            if p.is_file() and inside(p, STATIC / "vendor"):
+                return self.send_file(p, {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}.get(p.suffix))
+            return self.send_json({"error": "not found"}, 404)
         if u.path == "/i18n.js":
             return self.send_bytes((STATIC / "i18n.js").read_bytes(), "text/javascript; charset=utf-8")
         if u.path in ("/icon.png", "/icon.ico", "/favicon.ico"):
@@ -2949,8 +2992,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json = lambda j, *a: send({**j, "models": [{**m, "group": m.get("group") or "Antigravity"}
                                                                 for m in (j.get("models") or [])] + WEB.models() + (locals_ if LOCAL_UP[0] or not j.get("setup") else [])}, *a)
             if not agy_installed():               # 沒有 Antigravity：有副帳或本地模型就照常用，都沒有才顯示開始畫面
-                spare = spare_model()
-                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "setup": not spare})
+                spare = spare_model()             # stale：不是模型下架，不要把使用者原本選的換掉
+                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "stale": True, "setup": not spare})
             if q.get("cached", ["0"])[0] == "1" and last_models():   # 開頁面先用上次的清單，不用等 agy
                 return self.send_json({"models": last_models(), "replace": "", "error": None,
                                        "default": fast_model("high", [m["id"] for m in last_models()])})
@@ -2961,7 +3004,7 @@ class Handler(BaseHTTPRequestHandler):
                 models, stale = [], str(e)
             if not models and agy_account() == "":      # 還沒登入
                 spare = spare_model()
-                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "setup": not spare})
+                return self.send_json({"models": [], "error": None, "default": spare or "", "replace": "", "stale": True, "setup": not spare})
             if not models and last_models():            # 暫時連不上：用上次的清單，不要變成「用預設」而不知道是哪個模型
                 return self.send_json({"models": last_models(), "replace": "", "stale": True,
                                        "error": "暫時連不上 Google 取得模型清單，先用上次的清單（回答時如果失敗會自動重試）。"})
@@ -3198,7 +3241,7 @@ class Handler(BaseHTTPRequestHandler):
                     rule = str(d.get("rule") or "").strip()
                     if len(rule) > quota.RULE_MAX:
                         raise jobs.JobError(f"太長了，最多 {quota.RULE_MAX} 字。")
-                    SETTINGS.write_text(json.dumps({**load_settings(), "quota_rule": rule}, ensure_ascii=False, indent=1), encoding="utf-8")
+                    save_settings({"quota_rule": rule})
                     return self.send_json({"ok": True})
                 if u.path.endswith("answer"):
                     JOBS.answer(str(d.get("id") or ""), str(d.get("request") or ""),
@@ -3300,15 +3343,17 @@ class Handler(BaseHTTPRequestHandler):
             stop_run(self.body().get("run_id"))
             return self.send_json({"ok": True})
         if u.path == "/api/settings":
-            old = load_settings()
-            s = {**old, **{k: v for k, v in self.body().items() if k in DEFAULT_SETTINGS}}
-            s["lang"] = s["lang"] if s.get("lang") in LANGS else "zh"
-            if s["lang"] != old.get("lang") and str(s["instructions"]).strip() in DEFAULT_INSTRUCTIONS.values():
-                s["instructions"] = DEFAULT_INSTRUCTIONS[s["lang"]]
-            SETTINGS.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
-            return self.send_json(s)
+            new = {k: v for k, v in self.body().items() if k in DEFAULT_SETTINGS}
+            with SETTINGS_LOCK:
+                old = load_settings()
+                if "lang" in new and new["lang"] not in LANGS:
+                    new["lang"] = "zh"
+                if new.get("lang", old.get("lang")) != old.get("lang") and str(new.get("instructions", old["instructions"])).strip() in DEFAULT_INSTRUCTIONS.values():
+                    new["instructions"] = DEFAULT_INSTRUCTIONS[new["lang"]]
+                s = save_settings(new)
+            return self.send_json({**s, "web_on": web_on()})
         if u.path == "/api/assistants":
-            d, act, kind = self.body(), "", ""
+            d = self.body()
             act, kind = str(d.get("act") or ""), str(d.get("id") or "")
             if kind not in assistants.KINDS:
                 return self.send_json({"ok": False, "message": "不認得的助手"})

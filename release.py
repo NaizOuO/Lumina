@@ -27,9 +27,10 @@ PROGRAM_FILES = ["server.py", "version.py", "updater.py", "components.py", "comm
                  "skills/pdf-document/SKILL.md", "skills/pdf-document/references/packages.md",
                  "skills/pdf-document/references/notes.typ", "skills/pdf-document/references/report.typ",
                  "skills/pdf-document/references/slides.typ", "skills/pdf-document/references/letter.typ", "static/icon.png", "static/icon.ico",
-                 "Lumina.cmd", "Uninstall.cmd", "tools/start.ps1", "tools/uninstall.ps1", "啟動.vbs", "關閉.bat", "README.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
+                 "Lumina.cmd", "Uninstall.cmd", "tools/start.ps1", "tools/uninstall.ps1", "啟動.vbs", "關閉.bat", "README.md", "CHANGELOG.md", "THIRD_PARTY.md", "SECURITY.md", "agents/general.md", "agents/claude.md", "agents/codex.md"] + [
                  f"static/backgrounds/{n}-{t}.jpg" for n in ("wave", "contour", "bloch", "dusk", "field")
-                 for t in ("dark", "light")]
+                 for t in ("dark", "light")] + sorted(
+                 p.relative_to(ROOT).as_posix() for p in (ROOT / "static" / "vendor").rglob("*") if p.is_file())
 
 
 def sha256(path):

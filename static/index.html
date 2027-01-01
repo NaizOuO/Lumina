@@ -6,10 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumina</title>
 <link rel="icon" type="image/png" href="/icon.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<!-- 跟著 Lumina 一起附，不從外部網站載入：沒有網路也能用，也不會被換掉。版本和授權見 THIRD_PARTY.md -->
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script src="/vendor/katex/katex.min.js"></script>
+<script src="/vendor/marked/marked.min.js"></script>
+<script src="/vendor/dompurify/purify.min.js"></script>
 <style>
 :root{
   --bg:#f7f7f5; --panel:#ffffff; --side:#efeee9; --text:#1d1d1b; --muted:#6b6b66;
@@ -1186,7 +1187,7 @@ async function runTurn(text, files, fork){
           if (ev.conversation_id){ rekey(ev.conversation_id); loadHistory(); }
           if (planned && !ev.error) showPlanCard(a);
           if (ev.error && !reply){ a.bubble.innerHTML = `<div class="err">${escapeHtml(ev.error)}</div>`; }
-          if (ev.quota_out) showQuotaOut(a);
+          if (ev.quota_out) showQuotaOut(a, !!reply);
           if (ev.web_halt === "agy") webHandover = true;
           if (ev.model_gone){ a.meta.textContent = ""; loadModels(true); }   // 模型被拿掉：重抓清單，自動改選可用的模型
         }
@@ -2451,7 +2452,7 @@ function setupWatch(msg, done){                  // 等使用者在別的視窗�
   clearInterval(setupWatch.t); const say = t => { if ($("#setupState")) $("#setupState").textContent = t; }; say(msg);
   const until = Date.now() + 15 * 60e3;
   setupWatch.t = setInterval(async () => {
-    if (Date.now() > until || !needSetup){ clearInterval(setupWatch.t); say(""); return; }
+    if (Date.now() > until){ clearInterval(setupWatch.t); say(""); return; }
     await loadReady();
     if (done()){ clearInterval(setupWatch.t); await loadModels(true); refreshUsage(); loadWho(); }
   }, 4000);
@@ -2666,12 +2667,12 @@ $("#acctBtn").onclick = e => { e.stopPropagation(); const p = $("#acctPop"); p.h
 document.addEventListener("click", e => { const p = $("#acctPop"); if (!p.hidden && !e.composedPath().includes(p)){ p.hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#acctPop").hidden){ $("#acctPop").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); $("#acctBtn").focus(); } });
 setInterval(() => { if (acctSetup && !acctBusy && !$("#acctPop").hidden){ const was = web && web.online; loadWeb().then(() => { if (!was && web && web.online) webDo("login", {slot:setupSlot()}); }); } }, 3000);
-// 主帳用完：有副帳能用就給一個按鈕，帶著前文接著做
-function showQuotaOut(a){
+// 主帳用完：有副帳能用就給一個按鈕。已經寫了一部分就接著做；什麼都還沒寫的那一則不在紀錄裡，要整則重送
+function showQuotaOut(a, started){
   const s = freeSlot(), to = subModel(); if (!s || !to) return;
   const d = el("div", "weblimit"), r = el("div", "rowb"), b = el("button", "go", `改用副帳 ${s.slot} 繼續`);
   d.append(el("div", "", "副帳用的是網頁版，不能執行指令。"), r); r.append(b);
-  b.onclick = () => { if (curRun()) return; d.remove(); setModel(to); store.set("model", currentModel()); paintUsage(); paintAcct(); runTurn("接著完成上面的工作。", [], null); };
+  b.onclick = () => { if (curRun()) return; d.remove(); setModel(to); store.set("model", currentModel()); paintUsage(); paintAcct(); started ? runTurn("接著完成上面的工作。", [], null) : retryLast(a.el); };
   a.el.insertBefore(d, a.meta); scrollDown();
 }
 // 副帳用完：停下來讓使用者選，按了才換
@@ -3300,7 +3301,9 @@ function savePrefs(){
   saveTimer = setTimeout(async () => {
     saveTimer = null;
     const was = {on:savedPrefs.web_on, multi:savedPrefs.web_multi, lang:savedPrefs.lang};
-    try { savedPrefs = await post("/api/settings", prefs); } catch { $("#sStatus").textContent = "⚠ 沒有存到，Lumina 沒有回應"; return; }
+    // 只送改過的：設定頁開著的時候，別的地方（例如 AI 助手記下的額度原則）也可能改了設定
+    const changed = Object.fromEntries(Object.entries(prefs).filter(([k, v]) => v !== savedPrefs[k]));
+    try { savedPrefs = await post("/api/settings", changed); } catch { $("#sStatus").textContent = "⚠ 沒有存到，Lumina 沒有回應"; return; }
     if (!saveTimer) prefs = {...savedPrefs};
     $("#sStatus").textContent = "已儲存"; clearTimeout(savePrefs.t); savePrefs.t = setTimeout(() => $("#sStatus").textContent = "", 1500);
     if (was.lang !== savedPrefs.lang){ sessionStorage.setItem("openPrefs", "1"); location.reload(); return; }      // 換語言：整頁重畫最乾淨

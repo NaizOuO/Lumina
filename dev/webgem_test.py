@@ -47,6 +47,7 @@ server.sync_skills = server.write_transcript = lambda *_: None
 server.auto_title = server.update_memory = lambda *_: None
 server.tail_thinking = lambda *_: None
 server.PERM_LOG = T / "perm.jsonl"
+server.agy_installed = lambda: True          # 測試不需要真的裝 Antigravity
 real_inside = server.inside
 server.inside = lambda f, r: real_inside(f, r) or real_inside(f, T)      # 測試資料夾當成 Lumina 自己的資料夾
 webgem.GAP, webgem.POLL, webgem.ALIVE = (0, 0), 1, 4

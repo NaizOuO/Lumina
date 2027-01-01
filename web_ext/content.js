@@ -3,7 +3,7 @@
 const SEL = {
   editor: "div.ql-editor[contenteditable='true'], rich-textarea [contenteditable='true'], div[role='textbox'][contenteditable='true']",
   preview: "uploader-file-preview", uploading: "input-area-v2 mat-spinner",
-  send: "button[aria-label='傳送訊息'], button[aria-label*='Send'], button.send-button",
+  send: "button[aria-label='傳送訊息'], button[aria-label*='Send'], button[aria-label*='送信'], button.send-button",
   stop: "button[aria-label*='停止'], button[aria-label*='Stop']",
   response: "model-response", query: "user-query",
   picker: "button[aria-label^='開啟模式挑選器'], button[data-test-id='bard-mode-menu-button'], button[aria-label*='mode picker']",
@@ -99,7 +99,7 @@ const readItems = (from = items()) => from.map((e) => ({
 const current = () => { const p = $(SEL.picker); return p ? flat((p.getAttribute("aria-label") || "") + "｜" + textOf(p)) : ""; };
 
 // 打開選單裡的「思考程度」（在同一個選單往下展開），回傳裡面的選項；沒有這一項就是空的
-const LEVEL = /^(思考程度|Thinking level|Thinking)/;
+const LEVEL = /^(思考程度|思考レベル|思考の深さ|Thinking level|Thinking)/;
 const shown = () => $$(SEL.item).filter((e) => e.getClientRects().length);
 const label = (e) => flat(textOf($(".label", e)) || textOf(e));
 const checked = (e) => e.getAttribute("aria-checked") === "true";
@@ -199,7 +199,7 @@ function upload(f, how) {
 // Google 要使用者本人同意的視窗（例如每個帳號第一次上傳檔案）：不代按，停下來請使用者按
 function consent() {
   const d = $$("mat-dialog-container, [role='dialog'], [role='alertdialog']").find((x) => x.offsetParent !== null || x.getClientRects().length);
-  const yes = d && $$("button", d).some((b) => /^(同意|我同意|接受|I agree|Agree|Accept)$/i.test(flat(textOf(b))));
+  const yes = d && $$("button", d).some((b) => /^(同意|我同意|接受|同意する|同意します|I agree|Agree|Accept)$/i.test(flat(textOf(b))));
   return yes ? flat(textOf($("h1, h2, [mat-dialog-title]", d)) || textOf(d)).slice(0, 60) : "";
 }
 function checkConsent() {
@@ -241,7 +241,7 @@ async function removeChat(job) {
   btn.click();
   await waitFor(() => items().length, 6000, "對話選單的項目");
   await sleep(500);
-  const del = items().find((e) => /^(刪除|Delete)( ?對話| chat)?$/i.test(flat(textOf(e))));
+  const del = items().find((e) => /^(刪除|削除|チャットを削除|Delete)( ?對話| chat)?$/i.test(flat(textOf(e))));
   if (job.dry || !del) {
     const seen = items().map((e) => flat(textOf(e)) + "｜" + (e.getAttribute("data-test-id") || ""));
     await closeMenus();
@@ -251,7 +251,7 @@ async function removeChat(job) {
   del.click();
   const box = await waitFor(() => $$("mat-dialog-container, [role='dialog'], [role='alertdialog']").find((x) => x.getClientRects().length), 8000, "確認刪除的視窗");
   await sleep(600);
-  const yes = $$("button", box).find((b) => /^(刪除|Delete)$/i.test(flat(textOf(b))));
+  const yes = $$("button", box).find((b) => /^(刪除|削除|Delete)$/i.test(flat(textOf(b))));
   if (!yes || !here()) throw new Error("確認視窗和預期不同：" + flat(textOf(box)).slice(0, 120));
   yes.click();
   await waitFor(() => !here() || !$$(SEL.query).length, 20000, "對話刪除完成");      // 刪掉後畫面清空，網址不一定會變
@@ -269,7 +269,7 @@ async function pressStop() {
   }
 }
 
-const LIMIT = /已達(?:用量)?(?:上限|限制)[^\n]{0,40}|(?:reached|hit) your[^\n]{0,20}limit[^\n]{0,60}/i;
+const LIMIT = /已達(?:用量)?(?:上限|限制)[^\n]{0,40}|上限に達し[^\n]{0,60}|(?:reached|hit) your[^\n]{0,20}limit[^\n]{0,60}/i;
 function checkLimit() {
   const zone = $("input-container, input-area-v2") || document.body;
   const near = textOf(zone.parentElement || zone).match(LIMIT);
@@ -289,7 +289,7 @@ async function send(job, st) {
   if (job.model) { log(job.id, "選模型"); await choose(job); }
   // 上次沒送出的草稿和附件會混進這一則：先清掉文字，附件清不掉就不送
   if (editor.textContent.trim()) { editor.focus(); document.execCommand("selectAll"); document.execCommand("delete"); }
-  for (const b of $$("button[aria-label='移除附件'], button[aria-label*='Remove file']")) b.click();
+  for (const b of $$("button[aria-label='移除附件'], button[aria-label*='Remove file'], button[aria-label*='ファイルを削除']")) b.click();
   if (job.files && job.files.length) await attach(job.files, job.id);
   log(job.id, "輸入文字");
   editor.focus();

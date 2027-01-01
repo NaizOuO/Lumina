@@ -42,7 +42,11 @@ $left = @()
 $server = Join-Path $Root 'server.py'
 Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($server, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Start-Sleep -Milliseconds 1200
+# Lumina 專用的 Chrome（副帳登入在裡面）也關掉，不然登入資料被鎖住刪不掉。使用者平常用的 Chrome 不是這個設定檔，不會動到
+$profile1 = Join-Path $Root 'data\web\chrome'
+Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf("--user-data-dir=$profile1", [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 1500
 
 # 2. 程式檔：照清單刪，不在清單上的（使用者自己放的）不動
 $files = @((Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).files.PSObject.Properties.Name) + 'web_ext/config.js', 'manifest.json'
@@ -74,7 +78,7 @@ if (-not @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue
 
 # 4. 捷徑與登記：只拿掉指向這個資料夾的
 $ws = New-Object -ComObject WScript.Shell
-foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) | Where-Object { $_ }) {
   foreach ($n in 'Lumina.lnk', 'Antigravity UI.lnk') {
     $l = Join-Path $d $n
     if (-not (Test-Path -LiteralPath $l)) { continue }

@@ -23,8 +23,16 @@
         }
       }
       Expand-Archive -LiteralPath $zip -DestinationPath $tmp
-      [void](New-Item -ItemType Directory -Force $dir)
-      Copy-Item -Path (Join-Path $tmp 'Lumina\*') -Destination $dir -Recurse -Force
+      # Copy next to the target first: an interrupted copy must not look like a finished install.
+      $new = "$dir.installing"
+      if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
+      [void](New-Item -ItemType Directory -Force (Split-Path -Parent $dir))
+      Copy-Item -LiteralPath (Join-Path $tmp 'Lumina') -Destination $new -Recurse
+      if (Test-Path -LiteralPath $dir) {
+        # A folder left by an earlier uninstall: keep its data, add the program files.
+        foreach ($f in Get-ChildItem -LiteralPath $new -Force | Sort-Object { $_.Name -eq 'server.py' }) { Copy-Item -LiteralPath $f.FullName -Destination $dir -Recurse -Force }
+        Remove-Item -LiteralPath $new -Recurse -Force
+      } else { Move-Item -LiteralPath $new -Destination $dir }
       Write-Host "Installed: $dir"
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   }
