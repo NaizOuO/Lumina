@@ -266,7 +266,6 @@ if (window.I18N_START) window.I18N_START([
 ["上網搜尋中", "Searching the web", "ウェブを検索中"],
 ["讀取檔案中", "Reading file", "ファイルを読み込み中"],
 ["使用工具", "Using tool", "ツールを使用"],
-["{0} ·{1} 秒 · {2} tokens", "{0} · {1}s · {2} tokens", "{0} ·{1} 秒 · {2} tokens"],
 ["PDF 排版有錯，自動修正中（第 {0} 次）", "PDF layout error, auto-fixing (attempt {0})", "PDF レイアウトにエラーがあるため自動修正中（{0} 回目）"],
 ["驗收測試", "Acceptance check", "受け入れテスト"],
 ["驗收測試沒通過，自動修正中（第 {0} 次）", "Acceptance check failed, auto-fixing (attempt {0})", "受け入れテストに失敗したため自動修正中（{0} 回目）"],
