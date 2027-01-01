@@ -18,6 +18,8 @@ import time
 import uuid
 from pathlib import Path
 
+import cites
+
 WAITING = ("needs_input", "needs_approval")
 WORKING = ("queued", "running", "verifying")
 FINAL = ("done", "failed", "cancelled", "uncertain")
@@ -52,6 +54,15 @@ REPORT_TEXT = (f"你停下來時還沒有寫回報。不要再執行或修改任
                "把這次做了什麼、怎麼驗證的、還有什麼問題寫出來。")
 
 
+def overlap(a, b):
+    """兩個資料夾是同一個，或一個包著另一個。"""
+    try:
+        a, b = (os.path.normcase(os.path.realpath(str(x))) for x in (a, b))
+        return os.path.commonpath([a, b]) in (a, b)
+    except ValueError:                                # 不同磁碟
+        return False
+
+
 class JobError(ValueError):
     """訊息會直接給派工的人看。"""
 
@@ -67,6 +78,7 @@ class Ops:
     snapshot = None      # snapshot(work_dir) → 檢查點編號
     changes = None       # changes(編號) → [{"path", "kind"}]
     dir_busy = None      # dir_busy(work_dir) → 有沒有別的對話正在用這個資料夾
+    cites = None         # cites(job, 完整內容) → 引文核對的結果（見 cites.py）或 None
     history = None       # history(cid) → 對話紀錄或 None
     versions = None      # versions() → {"lumina", "agy"}
 
@@ -292,8 +304,14 @@ class Manager:
         if sum(j.get("status") not in WAITING for j in others) >= MAX_PARALLEL:      # 在等人回答的不佔名額（資料夾還是它的）
             return False
         wd = job.get("work_dir")
-        same = lambda j: j.get("work_dir") and os.path.normcase(j["work_dir"]) == os.path.normcase(wd)
-        return not wd or not (any(same(j) for j in others) or self.ops.dir_busy(wd))
+        return not wd or not (any(j.get("work_dir") and overlap(j["work_dir"], wd) for j in others) or self.ops.dir_busy(wd))
+
+    def sharing(self, work_dir):
+        """使用者要在這個資料夾開始對話：不擋使用者，但正在這裡做的工作要記下來，回報時說明改動可能混在一起。回傳那些工作。"""
+        out = [j for j in list(self.jobs.values()) if j.get("_go") and j.get("work_dir") and j.get("status") not in FINAL and overlap(j["work_dir"], work_dir)]
+        for j in out:
+            j["shared"] = True
+        return out
 
     def _run(self, job, text, fresh):
         job["_alive"] = True
@@ -472,6 +490,12 @@ class Manager:
             except (OSError, ValueError):
                 pass
         brief, full = split_answer(reply)
+        found = None
+        if full and job.get("_alive") and self.ops.cites and status != "cancelled":
+            try:
+                found = self.ops.cites(job, full)
+            except Exception:
+                pass                                  # 核對失敗不影響結果
         path = None
         if len(full) > SHORT:
             path = self.folder / f"{job['id']}.md"
@@ -480,7 +504,7 @@ class Manager:
                 path.write_text(full, encoding="utf-8")
             except OSError:
                 path = None
-        self.save(job, status=status, answer=reply, brief=brief[:BRIEF_MAX] + ("…" if len(brief) > BRIEF_MAX else ""), error=error, request=None,
+        self.save(job, status=status, answer=reply, brief=brief[:BRIEF_MAX] + ("…" if len(brief) > BRIEF_MAX else ""), error=error, request=None, cites=found,
                   path=str(path) if path else None, finished=finished or time.time())
 
 
@@ -522,6 +546,12 @@ def report(job, detail="brief"):
         names = {"added": "新增", "modified": "修改", "deleted": "刪除"}
         head.append("改動的檔案（程式比對）：" + ("、".join(f"{names[x['kind']]} {x['path']}" for x in ch[:15]) +
                                         (f"…共 {len(ch)} 個" if len(ch) > 15 else "") if ch else "沒有"))
+        if job.get("shared"):
+            head.append("注意：做的期間，使用者也在同一個資料夾工作，上面的改動可能有使用者自己改的。")
+    if job.get("cites"):
+        line = cites.note(job["cites"])
+        if line:
+            head.append(line)
     if job.get("repeat"):
         head.append(f"提醒：差不多的要求這是第 {job['repeat']} 次了。可以問使用者要不要存成範本（Lumina 網頁輸入框旁的「📋 範本」），下次只要給名稱。")
     for n in job.get("notes") or []:

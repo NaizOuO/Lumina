@@ -277,6 +277,33 @@ check("前一件做完就輪到", "慢慢做完" in result(b, 10))
 check("同一個資料夾沒有同時跑過", max(v for k, v in Model.peak.items() if k != "-"), 1)
 result(a), result(c)
 
+# 網頁上正在用的資料夾（包含回答完之後的編譯、驗收）、上下層資料夾，都要等
+gate.clear()
+Model.script.update({"等網頁": [slow], "上層": [slow], "裡面": [slow]})
+(W / "sub").mkdir(exist_ok=True)
+server.HELD["網頁"] = str(W)
+a = ask(prompt="等網頁", work_dir=str(W)); time.sleep(0.4)
+check("網頁還在用這個資料夾，派來的工作先等", server.JOBS.get(a)["status"], "queued")
+server.HELD.clear()
+check("網頁用完就開始", until(lambda: server.JOBS.get(a)["status"] == "running"))
+b = ask(prompt="裡面", work_dir=str(W / "sub")); time.sleep(0.4)
+check("裡面的資料夾也要等", server.JOBS.get(b)["status"], "queued")
+check("使用者這時開始對話：看得到有工作在做", [j["id"] for j in server.JOBS.sharing(str(W))], [a])
+check("別的資料夾不受影響", server.JOBS.sharing(str(W2)), [])
+gate.set()
+check("回報會說改動可能混在一起", "使用者也在同一個資料夾工作" in result(a))
+check("沒有同時用的就不說", "使用者也在同一個資料夾工作" in result(b), False)
+check("資料夾關係", [jobs.overlap(*x) for x in (("C:/a", "c:\\A\\"), ("C:/a", "C:/a/b"), ("C:/a/b", "C:/a"), ("C:/a", "C:/ab"), ("C:/a", "D:/a"))],
+      [True, True, True, False, False])
+
+# ---- 引文核對 ----
+note = T / "會議.srt"
+note.write_text("1\n00:10:05,000 --> 00:10:09,000\n下一次開會改到星期四下午\n", encoding="utf-8")
+Model.script.update({"引文對": ["「下一次開會改到星期四下午」（10:05）"], "引文錯": ["「下一次開會改到星期四下午」（42:00）"]})
+check("引文相符就一行", "引文核對（程式比對原檔）：1 處，1 處相符。" in result(ask(prompt="引文對", files=[str(note)])))
+check("位置寫錯會指出來", "位置在10:05，不是42:00" in result(ask(prompt="引文錯", files=[str(note)])))
+check("沒有引文就不寫", "引文核對" in result(j), False)
+
 gate.clear()
 Model.script.update({"取消一": [slow], "取消二": [slow]})
 a = ask(prompt="取消一", work_dir=str(W)); until(lambda: server.JOBS.get(a).get("run_id"))

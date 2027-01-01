@@ -1122,6 +1122,8 @@ async function runTurn(text, files, fork){
         }
         if (ev.event === "permission") showPermissionCard(a, ev, st);
         if (ev.event === "checkpoint") showCheckpoint(a, ev);
+        if (ev.event === "cites") showCites(a, ev);
+        if (ev.event === "folder_shared"){ actRow(a, "perm", `${ev.who} 派的工作正在改同一個資料夾：${ev.text}`); toast(`⚠ ${ev.who} 派的工作正在改同一個資料夾`); }
         if (ev.event === "redteam_report") showRedteamCard(a, ev);
         if (ev.event === "thinking") addThought(a, ev.text);
         if (ev.event === "compacted" || ev.event === "compact_soon"){
@@ -2292,6 +2294,7 @@ async function openConv(id){
       if (m.meta) a.meta.textContent = `${modelLabel(m.meta.model)} · ${m.meta.secs} 秒` +
                                        (m.meta.tokens ? ` · ${m.meta.tokens.toLocaleString()} tokens` : "");
       if (m.checkpoint) showCheckpoint(a, m.checkpoint);
+      if (m.cites) showCites(a, m.cites);
     }
   }
   if (live && !live.done){ $("#list").append(live.uEl, live.aEl); scrollDown(true); }   // 還在生成：接回畫面
@@ -3053,6 +3056,12 @@ function openPermDock(){
 }
 
 // 檢查點：這輪改了哪些檔案，可以一鍵復原成這輪開始前的樣子
+function showCites(a, c){
+  const box = el("details", "cpbox"), list = el("div", "cplist"), n = c.bad.length, k = c.loose.length;
+  box.append(el("summary", "", "引文：" + [n && `${n} 處和原檔對不上`, k && `${k} 處不是原句`].filter(Boolean).join("，")), list);
+  for (const b of c.bad.concat(c.loose)) list.append(el("div", "", `「${b.text}」　${b.why}`));
+  a.el.insertBefore(box, a.meta);
+}
 function showCheckpoint(a, cp){
   const KIND = {added:"＋新增", modified:"✎修改", deleted:"－刪除"};
   const box = document.createElement("details"); box.className = "cpbox";

@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.request
 
+import cites
 import checkpoints
 import command_guard
 import jobs
@@ -247,6 +248,7 @@ BIG_PDF = 3 * 1024 * 1024                         # 超過就不讓模型整本�
 PERM_WAIT = 600                                       # 授權卡預設等 10 分鐘（打字慢、要查資料都來得及）
 PERM_MAX = 1800                                       # 按「＋5 分鐘」最多延長到 30 分鐘（hook 的上限再多留一點）
 ACTIVE = {}          # conversation id -> {"emit", "cwd", "run_id"}：正在介面上串流的對話
+HELD = {}            # 網頁上正在用的工作資料夾：這次請求 -> 資料夾。從開始到編譯、驗收、存檔都算，派來的工作要等它結束
 BUSY = set()         # 正在回答的對話，包含回答完之後的編譯、驗收、存檔（ACTIVE 在模型結束時就拿掉了）
 CONV_ALLOW = {}      # conversation id -> {程式名稱}：「這段對話都允許」
 PENDING = {}         # 授權請求 id -> {"event", "nonce", "answer", "cid"}
@@ -3141,6 +3143,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.chat(self.body())
             finally:
                 BUSY.difference_update(self.busy)
+                HELD.pop(id(self), None)
         if u.path == "/api/update/install":
             return self.install_update()
         if u.path == "/api/open_folder":          # 在檔案總管打開輸出、背景圖片、設定等資料夾
@@ -3490,6 +3493,10 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
 
+        if work_dir and not d.get("job"):       # 先登記再看有沒有派來的工作：兩邊同時開始時，至少有一邊看得到另一邊
+            HELD[id(self)] = work_dir
+            for j in JOBS.sharing(work_dir):
+                emit({"event": "folder_shared", "who": j.get("caller") or "其他助手", "text": (j.get("prompt") or "")[:40]})
         write_hooks(cwd)               # 每次都重寫：模型就算改掉了 hooks.json 也會被還原
         if work_dir:
             write_agents(cwd)          # 找碴子代理（模型自己決定什麼時候呼叫）
@@ -3736,6 +3743,13 @@ class Handler(BaseHTTPRequestHandler):
                                                          f"   測試：{f.get('test', '')}" for i, f in enumerate(fails, 1)))})
             except (OSError, ValueError):
                 emit({"event": "redteam_report", "for": d.get("redteam_for"), "count": -1})
+        cited = None
+        if reply and not d.get("job") and returncode == 0:            # 派工的在工作結束時核對
+            cited = cite_check(reply, new_cid, [(f, re.sub(r"^[0-9a-f]{6}_", "", Path(f).name)) for f in files], work_dir)
+            if cited and (cited["bad"] or cited["loose"]):
+                emit({"event": "cites", **cited})
+            else:
+                cited = None
         # 檢查點：這輪改了哪些檔案（回答下方顯示，可以一鍵復原）
         cp = None
         if snap:
@@ -3758,6 +3772,8 @@ class Handler(BaseHTTPRequestHandler):
                 reply_msg["images"] = [str(p) for p in images]
             if cp:
                 reply_msg["checkpoint"] = cp
+            if cited:
+                reply_msg["cites"] = cited
             if timeline:
                 reply_msg["timeline"] = timeline[-200:]
             if old:
@@ -3873,6 +3889,25 @@ def past_asks():
         except (OSError, ValueError, KeyError, StopIteration, TypeError):
             continue
     return out
+
+
+def cite_check(text, cid, files, work_dir=None):
+    """回答裡的引文和原檔比對（見 cites.py）。這段對話以前的附件也算。沒有可以核對的就回傳 None。"""
+    if not text or not cites.worth(text):
+        return None
+    pairs = {str(p): n for p, n in files}
+    for m in (load_hist(cid) or {}).get("messages", []) if cid else []:
+        for f in m.get("files") or []:
+            pairs.setdefault(str(f), re.sub(r"^[0-9a-f]{6}_", "", Path(f).name))
+    if not pairs and not work_dir:
+        return None
+    try:
+        p = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "cites.py")], capture_output=True, creationflags=NO_WINDOW, timeout=45,
+                           input=json.dumps({"answer": text, "files": list(pairs.items()), "work_dir": str(work_dir or "")}).encode("utf-8"))
+        r = json.loads(p.stdout.decode("utf-8"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return r if r.get("checked") else None
 
 
 def stage_file(path):
@@ -4018,8 +4053,9 @@ class JobOps(jobs.Ops):
     run_check = staticmethod(run_check)
     snapshot = staticmethod(lambda wd: checkpoints.take([wd]))
     changes = staticmethod(checkpoints.changes)
-    dir_busy = staticmethod(lambda wd: any(v.get("work_dir") and os.path.normcase(str(v["work_dir"])) == os.path.normcase(str(wd))
-                                           for v in list(ACTIVE.values())))
+    dir_busy = staticmethod(lambda wd: any(jobs.overlap(p, wd) for p in list(HELD.values())))
+    cites = staticmethod(lambda job, text: cite_check(text, job.get("conversation_id"),
+                                                      list(zip(job.get("staged") or [], [Path(f).name for f in job.get("files") or []])), job.get("work_dir")))
     history = staticmethod(load_hist)
     versions = staticmethod(_versions)
 
