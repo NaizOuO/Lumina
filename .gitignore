@@ -15,3 +15,6 @@ share.zip
 __pycache__/
 *.py[cod]
 bench/.venv/
+
+# 每台電腦各自的通行碼（Lumina 啟動時寫入）
+web_ext/config.js

@@ -42,18 +42,21 @@ def post(url, payload, timeout):
         return json.loads(r.read() or b"{}")
 
 
-AGY_NAMES = {"create_file": "write_to_file", "edit_file": "replace_file_content"}   # SDK 的名稱 → agy 的名稱（Lumina 的判斷用 agy 的）
-
-
-def tool_name(n):
-    n = str(getattr(n, "value", n))
-    return AGY_NAMES.get(n, n)
+def tool_call(call):
+    """SDK 的工具呼叫 → 名稱與參數。MCP 工具包成跟 agy 一樣的 call_mcp_tool，Lumina 才會照同一套規則詢問；
+    其他名稱的差異由 Lumina 的 tool_norm.py 統一處理。"""
+    name, args = str(getattr(call.name, "value", call.name)), call.args or {}
+    server = getattr(call, "server_name", None)
+    if server:
+        return "call_mcp_tool", {"ServerName": server, "ToolName": name, "Arguments": args}
+    return name, args
 
 
 @pre_tool_call_decide
 async def guard(call: types.ToolCall):
     """每個工具呼叫都先問 Lumina（可能會跳授權卡等使用者按，所以等久一點）。"""
-    payload = {"conversationId": CID, "toolCall": {"name": str(tool_name(call.name)), "args": call.args or {}}}
+    name, args = tool_call(call)
+    payload = {"conversationId": CID, "toolCall": {"name": name, "args": args}}
     try:
         r = await asyncio.to_thread(post, ARGS.hook_url, payload, 3600)
     except Exception as e:
@@ -93,7 +96,7 @@ def rules_text():
             parts.append(body.strip())
         elif "description:" in head:
             desc = head.split("description:", 1)[1].strip().splitlines()[0]
-            parts.append(f"（需要時用 view_file 讀 {f}：{desc}）")
+            parts.append(f"（需要時讀 {f}：{desc}）")
     return "\n\n".join(parts)
 
 
@@ -122,8 +125,9 @@ async def main():
             elif isinstance(ch, types.Thought):
                 out({"event": "thinking", "text": ch.text})
             elif isinstance(ch, types.ToolCall):
-                out({"step_update": {"step_type": "tool", "state": "ACTIVE", "tool_name": str(tool_name(ch.name)),
-                                     "tool_info": {"parameters": ch.args or {}}}})
+                name, args = tool_call(ch)
+                out({"step_update": {"step_type": "tool", "state": "ACTIVE", "tool_name": name,
+                                     "tool_info": {"parameters": args}}})
         try:
             total = agent.conversation.total_usage.total_token_count
         except Exception:

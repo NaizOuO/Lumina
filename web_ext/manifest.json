@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Lumina 網頁版額度",
+  "version": "0.1.11",
+  "description": "讓 Lumina 使用你在這個 Chrome 登入的 Gemini 網頁版。只會操作 gemini.google.com，只和這台電腦上的 Lumina 通訊。",
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["alarms", "storage", "tabs"],
+  "host_permissions": ["https://gemini.google.com/*", "https://lh3.google.com/*", "https://lh3.googleusercontent.com/*", "http://127.0.0.1/*"],
+  "content_scripts": [
+    { "matches": ["https://gemini.google.com/*"], "js": ["main_world.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://gemini.google.com/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

@@ -14,6 +14,7 @@ agy 啟動工作階段時會依 .agents/mcp_config.json 啟動這支程式，模
 import argparse
 import contextlib
 import ctypes
+import hashlib
 import io
 import json
 import re
@@ -43,7 +44,7 @@ PAGES = {"type": "string", "description": "PDF 的第幾頁（從 1 開始，不
 TOOLS = [
     {"name": "pdf_info", "description":
         "看一份 PDF 的基本資訊：總頁數、書籤目錄、書上印的頁碼和 PDF 頁碼的差、哪些頁是掃描圖片。"
-        "要找「課本 p.63」「第 3 章」之類的位置時先用這個。讀 PDF 一律用 pdf_ 系列工具，不要用 view_file 讀整本、也不要自己寫程式讀。",
+        "要找「課本 p.63」「第 3 章」之類的位置時先用這個。讀 PDF 一律用 pdf_ 系列工具，不要直接讀整本檔案、也不要自己寫程式讀。",
      "inputSchema": {"type": "object", "properties": {"file": PDF_FILE}, "required": ["file"]}},
     {"name": "pdf_find", "description":
         "在 PDF 全文搜尋文字（例如習題編號 \"3.4\"、關鍵字），回傳在 PDF 第幾頁和前後文。掃描的頁面沒有文字層，搜尋不到時改用 pdf_thumbs。",
@@ -51,7 +52,7 @@ TOOLS = [
     {"name": "pdf_text", "description": "取出指定頁的文字（一次最多 15 頁）。只讀需要的頁，不要整本讀。",
      "inputSchema": {"type": "object", "properties": {"file": PDF_FILE, "pages": PAGES}, "required": ["file", "pages"]}},
     {"name": "pdf_page", "description":
-        "把指定頁畫成清楚的圖片（一次最多 4 頁），回傳圖片路徑，再用 view_file 打開來看。"
+        "把指定頁畫成清楚的圖片（一次最多 4 頁），回傳圖片路徑，再直接讀圖片來看。"
         "公式、圖表、掃描頁一定要看這個；抄題目或公式時以這張圖為準。",
      "inputSchema": {"type": "object", "properties": {"file": PDF_FILE, "pages": PAGES}, "required": ["file", "pages"]}},
     {"name": "pdf_thumbs", "description":
@@ -60,11 +61,19 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"file": PDF_FILE, "pages": PAGES}, "required": ["file", "pages"]}},
     {"name": "office_text", "description":
         "讀 PowerPoint（.pptx）、Word（.docx）、Excel（.xlsx）的文字：簡報逐張列出（含備忘稿），試算表逐列列出。"
-        "簡報的圖表、模擬圖、公式常是圖片：images 設 true 會把圖片取出來，再用 view_file 看。讀 Office 檔一律用這個，不要自己寫程式解壓縮。",
+        "簡報的圖表、模擬圖、公式常是圖片：images 設 true 會把圖片取出來，再直接讀圖片來看。讀 Office 檔一律用這個，不要自己寫程式解壓縮。",
      "inputSchema": {"type": "object", "properties": {
          "file": {"type": "string", "description": "檔案的完整路徑（附件或專案資料夾裡的檔案）"},
          "images": {"type": "boolean", "description": "要不要把檔案裡的圖片取出來看（預設 false）"}},
          "required": ["file"]}},
+    {"name": "web_read", "description":
+        "讀一個公開網頁的內容（官方文件、文章、GitHub、論文頁面），轉成乾淨的文字。搜尋結果的摘要不夠、要確認原文時用；"
+        "搜尋結果的轉址連結可以直接給。網址是 PDF 時會存下來，再用 pdf_ 工具讀。需要登入或內部網路的網頁讀不了。",
+     "inputSchema": {"type": "object", "properties": {
+         "url": {"type": "string", "description": "完整網址（http 或 https）"},
+         "start": {"type": "integer", "description": "從第幾個字開始（長網頁分段讀，預設 0）"},
+         "raw": {"type": "boolean", "description": "true：給原始碼（寫程式要看網頁結構時用），預設 false"}},
+         "required": ["url"]}},
     {"name": "run_capture", "description":
         "（只有 Lumina Code 的工作資料夾能用）在一個新的視窗執行工作資料夾裡的程式，等幾秒後截下那個視窗的畫面，然後自動關閉程式。"
         "用來確認畫面真的對：文字有沒有亂碼、版面、繪圖結果。會一直跑的程式（時鐘、遊戲、伺服器）或需要鍵盤輸入的程式，"
@@ -516,7 +525,7 @@ def capture_web(work, page, a):
         msg += "\n⚠ 網頁的 JavaScript 錯誤（一定要修）：\n" + "\n".join(res["errors"])
     if res["console"]:
         msg += "\n主控台的錯誤／警告：\n" + "\n".join(res["console"])
-    return msg + ("\n（提醒：逐張用 view_file 打開比較前後差異；判斷「有沒有在動」用程式模擬的數字，截圖只看外觀。"
+    return msg + ("\n（提醒：逐張打開比較前後差異；判斷「有沒有在動」用程式模擬的數字，截圖只看外觀。"
                   "回答時寫出每張圖看到了什麼。）")
 
 
@@ -546,9 +555,9 @@ def t_pdf(name, a):
     extra = [] if name == "pdf_info" else [str(a.get("query") if name == "pdf_find" else a.get("pages", ""))]
     out = call_lumina(fn, str(f), *extra)
     if "LUMINA_NEED_COMPONENT" in out:
-        raise ToolError("讀 PDF 的元件（PDFium）還沒下載。請告訴使用者：到「⚙ 設定 → 元件」下載後再問一次。不要改用 view_file 讀整本。")
+        raise ToolError("讀 PDF 的元件（PDFium）還沒下載。請告訴使用者：到「⚙ 設定 → 元件」下載後再問一次。不要改成直接讀整本檔案。")
     if name == "pdf_page":
-        out += "\n（提醒：抄寫題目、公式、數字以這些圖片為準，一定要用 view_file 打開來看。）"
+        out += "\n（提醒：抄寫題目、公式、數字以這些圖片為準，一定要打開來看。）"
     return out
 
 
@@ -688,13 +697,13 @@ def t_run_capture(a):
         died = result.get("died")
         return ("操作截圖（照腳本順序）：\n" + ("\n".join(add_sheets(shots)) or "（沒有截到遊戲視窗）") +
                 (f"\n⚠ 程式在「{died}」之後就結束了（可能當掉），用 run_command 執行看錯誤訊息。" if died else "\n程式已經關閉。") +
-                "\n（提醒：逐張用 view_file 打開，比較前後差異：按了方向鍵角色有沒有移動、敵人有沒有在動、畫面有沒有出錯。"
+                "\n（提醒：逐張打開，比較前後差異：按了方向鍵角色有沒有移動、敵人有沒有在動、畫面有沒有出錯。"
                 "沒有反應就是 bug，不能說完成；回答時寫出每張圖看到了什麼。）")
     if not shots:
         return (f"沒有截到視窗：程式在 {secs:g} 秒內{'已經結束' if not alive else '沒有開出視窗'}。"
                 "如果它執行完就關閉，改用 run_command 執行並看輸出；或把 seconds 調短。")
     return ("截圖：\n" + "\n".join(shots) + f"\n程式執行了 {secs:g} 秒，已經關閉。"
-            "\n（提醒：用 view_file 打開截圖仔細看。回答時具體寫出你檢查了哪些地方（例如：中文是否正常、版面、數值）、"
+            "\n（提醒：打開截圖仔細看。回答時具體寫出你檢查了哪些地方（例如：中文是否正常、版面、數值）、"
             "各自是否正確；有問題就修正、重新編譯後再截一次。）")
 
 
@@ -1075,12 +1084,29 @@ def with_todo_reminder(name, text):
     return text + "\n\n（任務清單還有 " + str(len(left)) + " 項沒完成：" + "；".join(t["content"] for t in left[:5]) + "）"
 
 
+def t_web_read(a):
+    import web_read
+
+    def save(url, data):
+        name = re.sub(r"[^\w.-]+", "_", url.split("?")[0].rstrip("/").rsplit("/", 1)[-1])[-60:] or "web"
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        p = SHOTS / f"web_{hashlib.sha1(url.encode()).hexdigest()[:6]}_{name}{'' if name.lower().endswith('.pdf') else '.pdf'}"
+        p.write_bytes(data)
+        return p
+    try:
+        return web_read.read(a.get("url"), a.get("start") or 0, bool(a.get("raw")), save)
+    except web_read.WebError as e:
+        raise ToolError(str(e))
+
+
 def call(name, a):
     if name.startswith("pdf_"):
         return t_pdf(name, a)
     if name == "office_text":
         f = need_file(a.get("file", ""), ROOTS + ([WORK] if WORK else []), list(lumina.OFFICE_EXTS))
         return call_lumina(lumina.cmd_office, str(f), "1" if a.get("images") else "0")
+    if name == "web_read":
+        return t_web_read(a)
     return {"run_capture": t_run_capture, "venv_create": t_venv_create, "venv_install": t_venv_install,
             "todo_write": t_todo_write, "acceptance_set": t_acceptance_set, "design_review": t_design_review,
             "asset_import": t_asset_import,

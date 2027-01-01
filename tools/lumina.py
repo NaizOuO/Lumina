@@ -4,7 +4,7 @@
     lumina pdf-info "課本.pdf"              頁數、書籤目錄、印刷頁碼和 PDF 頁碼的差、是不是掃描檔
     lumina pdf-find "課本.pdf" "4.21"       全文搜尋，回傳在第幾頁和前後文
     lumina pdf-text "課本.pdf" 63-65        取出指定頁的文字（頁碼是 PDF 的第幾頁，從 1 開始）
-    lumina pdf-page "課本.pdf" 63           把那一頁畫成 PNG，再用 view_file 看（公式、圖表）
+    lumina pdf-page "課本.pdf" 63           把那一頁畫成 PNG，再直接讀圖片來看（公式、圖表）
     lumina pdf-thumbs "課本.pdf" 70-81      12 頁縮圖排成一張總覽，掃描檔快速找到目標頁
 
 伺服器的 hook 只在指令完全符合這個格式、檔案在允許的資料夾裡時才自動允許（見 server.py 的 lumina_ok）。
@@ -36,7 +36,7 @@ def open_pdf(path):
         import pypdfium2 as pdfium
     except ImportError:
         fail("LUMINA_NEED_COMPONENT pdfium：需要先下載「PDFium（讀取 PDF）」元件。介面會詢問使用者要不要下載；"
-             "下載前請先用 view_file 讀檔，或請使用者稍後再試。", 3)
+             "下載前請先直接讀檔，或請使用者稍後再試。", 3)
     p = Path(path)
     if not p.is_file():
         fail(f"找不到檔案：{p}")
@@ -107,8 +107,9 @@ def cmd_info(path):
     if toc:
         print(f"\n書籤目錄（{len(toc)} 項，最多列 120 項）：")
         for item in toc[:120]:
-            idx = item.page_index
-            print(f"{'  ' * item.level}- {item.title}  → PDF 第 {idx + 1 if idx is not None else '?'} 頁")
+            dest = item.get_dest()              # 有些書籤沒有指向任何頁
+            idx = dest.get_index() if dest else None
+            print(f"{'  ' * item.level}- {item.get_title()}  → PDF 第 {idx + 1 if idx is not None else '?'} 頁")
     else:
         print("\n沒有書籤目錄。")
 
@@ -180,7 +181,7 @@ def cmd_page(path, spec):
                 rows.append(bytes(b for i, b in enumerate(row) if i % 4 != 3))
             write_png(out, bmp.width, bmp.height, b"".join(rows), bmp.width * 3)
         page.close()
-        print(f"PDF 第 {p} 頁的圖片：{out}　← 請用 view_file 開這個檔案來看")
+        print(f"PDF 第 {p} 頁的圖片：{out}　← 請直接讀這張圖片來看")
 
 
 def _rgb(page, width):
@@ -231,7 +232,7 @@ def cmd_thumbs(path, spec):
     out = PAGES_DIR / f"{stem}_thumbs_{pages[0]}-{pages[-1]}.png"
     write_png(out, W, len(out_rows), b"".join(out_rows), W * 3)
     order = "、".join(f"第{i + 1}格=PDF 第 {p} 頁" for i, p in enumerate(pages))
-    print(f"總覽圖：{out}　← 用 view_file 開來看（由左到右、由上到下：{order}）。縮圖只能用來「找位置」：題目、公式、數字一律要再用 pdf-page 開那一頁的清楚版本來讀，不要從縮圖抄。")
+    print(f"總覽圖：{out}　← 直接讀這張圖片來看（由左到右、由上到下：{order}）。縮圖只能用來「找位置」：題目、公式、數字一律要再用 pdf-page 開那一頁的清楚版本來讀，不要從縮圖抄。")
 
 
 OFFICE_EXTS = (".pptx", ".docx", ".xlsx")
@@ -254,7 +255,7 @@ def _num(name):
 
 
 def cmd_office(path, images="0"):
-    """讀 PowerPoint／Word／Excel 的文字（唯讀）。images=1 時把簡報或文件裡的圖片取出到 output 的 .lumina 資料夾，給 view_file 看。"""
+    """讀 PowerPoint／Word／Excel 的文字（唯讀）。images=1 時把簡報或文件裡的圖片取出到 output 的 .lumina 資料夾，讓模型直接讀圖片。"""
     import zipfile
     p = Path(path)
     ext = p.suffix.lower()
@@ -315,9 +316,9 @@ def cmd_office(path, images="0"):
                 out = d / Path(n).name
                 out.write_bytes(z.read(n))
                 saved.append(str(out))
-            print("\n# 圖片（用 view_file 打開來看）\n" + "\n".join(saved))
+            print("\n# 圖片（直接讀圖片來看）\n" + "\n".join(saved))
         else:
-            print(f"\n（檔案裡有 {len(media)} 張圖片；圖表、公式、模擬結果在圖片裡時，用 images=1 取出來再用 view_file 看）")
+            print(f"\n（檔案裡有 {len(media)} 張圖片；圖表、公式、模擬結果在圖片裡時，用 images=1 取出來再直接讀圖片來看）")
 
 
 def main(argv):

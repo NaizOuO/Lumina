@@ -182,7 +182,7 @@ body.busy .acts{display:none}
 #row{display:flex;align-items:center;gap:8px}
 #row .hint{flex:1;font-size:12px;color:var(--muted)}
 #attach{border:1px solid var(--border);background:none;border-radius:8px;padding:5px 10px}
-#mcpBtn{border:1px solid var(--border);background:none;border-radius:8px;padding:5px 10px;color:var(--muted)}
+#rcpBtn,#mcpBtn{border:1px solid var(--border);background:none;border-radius:8px;padding:5px 10px;color:var(--muted)}
 #micBtn{border:0;background:none;border-radius:50%;width:34px;height:34px;padding:0;display:inline-grid;place-items:center;color:var(--muted);margin-right:4px}
 #micBtn:hover{background:var(--hover, rgba(127,127,127,.15))}
 #micBtn.on{color:#e5484d;animation:micPulse 1.2s ease-in-out infinite}
@@ -200,7 +200,7 @@ body.busy .acts{display:none}
 #ed .vint{color:var(--muted)}
 #ed .vint:empty::before{content:"…"}
 @keyframes micPulse{50%{opacity:.55}}
-#mcpBtn.on{color:var(--accent);border-color:var(--accent)}
+#rcpBtn.on,#mcpBtn.on{color:var(--accent);border-color:var(--accent)}
 #mcpPanel{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:4px 0 8px;background:var(--bg);max-height:46vh;overflow:auto;font-size:13px}
 #mcpPanel .mph{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 #mcpPanel .mph button{border:0;background:none;color:var(--muted)}
@@ -213,10 +213,44 @@ body.busy .acts{display:none}
 #mcpPanel .mform input,#mcpPanel .mform textarea{border:1px solid var(--border);border-radius:6px;padding:5px 7px;background:none;color:var(--text);font:inherit;font-size:12px}
 #mcpPanel .mform textarea{height:70px;font-family:Consolas,monospace}
 #mcpPanel .warn{color:var(--muted)}
+#rcpPanel{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:4px 0 8px;background:var(--bg);max-height:52vh;overflow:auto;font-size:13px}
+#rcpPanel .mph{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+#rcpPanel .sp{flex:1}
+#rcpPanel button{border:1px solid var(--border);background:none;border-radius:6px;padding:4px 10px;color:var(--text)}
+#rcpPanel button.x{border:0;color:var(--muted);padding:4px 6px}
+#rcpPanel button.go{background:var(--accent);border-color:var(--accent);color:#fff}
+#rcpPanel .rrow{display:flex;gap:8px;align-items:center;padding:3px 0}
+#rcpPanel .rrow .pick{flex:1;min-width:0;border:0;text-align:left;padding:5px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rcpPanel .rrow .pick:hover{background:rgba(127,127,127,.15)}
+#rcpPanel .bad{color:#e5a00d}
+#rcpPanel label{display:block;margin:6px 0 2px}
+#rcpPanel textarea,#rcpPanel input{width:100%;border:1px solid var(--border);border-radius:6px;padding:5px 7px;background:none;color:var(--text);font:inherit}
+#rcpPanel textarea.src{height:220px;font-family:Consolas,monospace;font-size:12px}
+#rcpPanel .acts{display:flex;gap:8px;align-items:center;margin-top:8px}
 #planBtn{border:1px solid var(--border);background:none;border-radius:8px;padding:5px 10px;color:var(--muted)}
 #planBtn.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .plancard{margin-top:10px;padding:10px 12px;border:1px solid var(--accent);border-radius:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#tBody{overflow:auto;min-height:0;font-size:13px}
+#tBody h4{margin:14px 0 4px;font-size:13px;color:var(--accent)}
+#tBody .tgrp{display:flex;gap:8px;align-items:center;margin:10px 0 2px;font-weight:600}
+#tBody .trow{display:flex;gap:8px;align-items:center;padding:4px 2px;border-bottom:1px solid var(--border)}
+#tBody .trow .tt{flex:1;min-width:0;border:0;background:none;color:var(--text);text-align:left;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tBody .trow .meta{white-space:nowrap}
+#tBody .trow button.k{padding:2px 8px;color:var(--muted)}
+#tBody .tacts{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
 .plancard .pt{flex:1;min-width:200px;font-size:13px;color:var(--muted)}
+#jobsBox{margin:0 8px 6px;font-size:12px}
+#jobsBox[hidden],#jobsList[hidden]{display:none}
+#jobsBtn{width:100%;text-align:left;border:1px solid var(--border);background:none;color:var(--text);border-radius:8px;padding:6px 10px}
+#jobsBtn.live{border-color:var(--accent)}
+#jobsList{max-height:32vh;overflow:auto;margin-top:4px}
+#jobsList .jrow{display:flex;gap:6px;align-items:center;border-radius:6px;padding:4px 6px}
+#jobsList .jrow:hover{background:rgba(127,127,127,.15)}
+#jobsList .jgo{flex:1;min-width:0;border:0;background:none;color:var(--text);text-align:left;padding:0;font:inherit}
+#jobsList .jgo b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jobsList .jgo span{color:var(--muted)}
+#jobsList .jgo span.wait{color:#e5a00d}
+#jobsList .jstop{border:1px solid var(--border);background:none;color:var(--muted);border-radius:6px;padding:2px 7px}
 .plancard button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:6px 12px}
 #send{border:0;background:var(--accent);color:var(--accent-text);border-radius:8px;padding:6px 16px;font-weight:600}
 #send.stop{background:var(--danger)}
@@ -413,7 +447,6 @@ body.resizing{cursor:col-resize;user-select:none}
 .home .logo{width:64px;height:64px;border-radius:16px;box-shadow:0 10px 40px color-mix(in srgb,#FF7A45 45%,transparent);animation:float 5s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-6px)}}
 .home h1{font-size:26px;margin:18px 0 4px;font-weight:700;letter-spacing:.01em}
-.home h1 .hl{background:linear-gradient(90deg,var(--accent),#FF7A45);-webkit-background-clip:text;background-clip:text;color:transparent}
 .home .sub{color:var(--muted);font-size:13.5px;margin:0 0 22px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;text-align:left}
 .card{border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 90%,transparent);border-radius:12px;padding:12px 14px;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
@@ -426,14 +459,63 @@ body.resizing{cursor:col-resize;user-select:none}
 .recent .chipz{display:flex;flex-wrap:wrap;gap:6px}
 .recent button{border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 85%,transparent);border-radius:16px;padding:3px 12px;font-size:13px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .recent button:hover{border-color:var(--accent);color:var(--accent)}
-.home .tip{margin-top:22px;font-size:12.5px;color:var(--muted)}
-.home .tip kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11.5px;background:var(--panel)}
 @media (max-width:760px){
   #side{position:fixed;z-index:5;height:100%;transform:translateX(-100%);transition:.2s}
   #side.open{transform:none}
   #toggleSide{display:inline-block}
   #bar{padding:8px 16px}
 }
+/* 左下角的帳號：頭像外圈的十格刻度＝5 小時額度還剩多少（像彈匣） */
+:root{--brass:#a06f1c;--brass-ink:#7a5210;--spent:#c9c6bd;--rack:#e6e3da}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--brass:#d9a84a;--brass-ink:#e9c47c;--spent:#4a494c;--rack:#2b2a2d}}
+#acctBtn{display:flex;align-items:center;gap:10px;width:100%;border:0;border-top:1px solid var(--border);background:none;padding:9px 12px;text-align:left}
+#acctBtn:hover,#acctBtn[aria-expanded=true]{background:var(--rack)}
+#acctBtn .who{flex:1;min-width:0;line-height:1.3}
+#acctBtn b,#acctBtn small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#acctBtn b{font-size:14px;font-weight:600}
+#acctBtn small{font-size:12px;color:var(--muted)}
+#acctBtn .pile{display:flex;flex:none}
+#acctBtn .pile .av{margin-left:-7px}
+#acctBtn .chev{color:var(--muted);font-size:11px}
+.av{position:relative;flex:none;width:var(--s,40px);height:var(--s,40px);display:grid;place-items:center}
+.av svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.av circle{fill:none;stroke-width:3.4}
+.av .t{stroke:var(--spent)}.av .l{stroke:var(--brass)}.av .l.low{stroke:var(--danger)}
+.av .face{width:calc(100% - 11px);height:calc(100% - 11px);border-radius:50%;object-fit:cover;display:grid;place-items:center;color:#fff;font-weight:600;font-size:calc(var(--s,40px)*.36);line-height:1}
+.av.mini .face{width:calc(100% - 4px);height:calc(100% - 4px);border:0}
+.av.off .face{filter:grayscale(1);opacity:.55}
+.av .hole{width:calc(100% - 11px);height:calc(100% - 11px);border-radius:50%;border:1.5px dashed var(--muted);display:grid;place-items:center;color:var(--muted);font-size:18px;line-height:1}
+#acctPop{position:fixed;left:10px;bottom:10px;width:min(348px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;z-index:20;background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);padding:0}
+#acctPop[hidden]{display:none}
+#acctPop header{display:flex;align-items:center;gap:14px;padding:18px 16px 16px;background:var(--rack)}
+#acctPop header .nm{font-size:17px;font-weight:650;line-height:1.25}
+#acctPop .nm,#acctPop .em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#acctPop .em{font-size:12.5px;color:var(--muted)}
+#acctPop .grow{flex:1;min-width:0}
+#acctPop .left{white-space:nowrap;font-size:13px;margin-top:3px;font-variant-numeric:tabular-nums}
+#acctPop .left b{color:var(--brass-ink);font-weight:650}
+#acctPop .left .bad{color:var(--danger)}
+#acctPop button{border:1px solid var(--border);background:var(--panel);border-radius:8px;padding:4px 11px;font-size:13px;white-space:nowrap}
+#acctPop button:hover{border-color:var(--brass)}
+#acctPop button:focus-visible,#acctBtn:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+#acctPop .go{background:var(--brass);border-color:var(--brass);color:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #acctPop .go{color:#211a0c}}
+#acctPop h5{margin:14px 16px 4px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+#acctPop h5 button{border:0;background:none;color:var(--muted);padding:0;font-size:12.5px}
+#acctPop .slot{display:flex;align-items:center;gap:12px;padding:9px 16px}
+#acctPop .slot+.slot{border-top:1px solid var(--border)}
+#acctPop .slot .nm{font-size:14.5px;font-weight:600}
+#acctPop .slot .now{font-size:12.5px;color:var(--brass-ink);font-weight:600;white-space:nowrap}
+#acctPop .slot .more{border:0;background:none;color:var(--muted);padding:2px 5px;font-size:16px;line-height:1}
+#acctPop .acts2{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px 68px}
+#acctPop .setup{margin:8px 16px 14px;padding:12px 14px;background:var(--rack);border-radius:10px;font-size:13px}
+#acctPop .setup ol{margin:4px 0 10px;padding-left:18px}
+#acctPop .setup code{font-size:12px;overflow-wrap:anywhere}
+#acctPop .setup .rowb{display:flex;gap:6px;flex-wrap:wrap}
+.weblimit{border:1px solid var(--brass);border-radius:12px;padding:12px 14px;margin:8px 0;background:var(--panel)}
+.weblimit .rowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.weblimit button{border:1px solid var(--border);background:var(--panel);border-radius:8px;padding:5px 13px;font-size:14px}
+.weblimit button.go{background:var(--brass);border-color:var(--brass);color:#fff}
 /* 圖片、PDF 預覽 */
 #viewer{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.72);display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px}
 #viewer.on{display:flex}
@@ -453,31 +535,34 @@ body.resizing{cursor:col-resize;user-select:none}
   <div id="brand"><img src="/icon.png" alt=""><b>Lumina</b><button class="vbadge" id="verBadge" title="檢查更新"></button><button id="collapseSide" title="收起側欄">«</button></div>
   <div id="areaTabs"><button data-area="chat">💬 對話</button><button data-area="code">&lt;/&gt; Code</button></div>
   <div class="top"><button id="newBtn">＋ 新對話</button></div>
+  <div id="jobsBox" hidden><button id="jobsBtn" aria-expanded="false"></button><div id="jobsList" hidden></div></div>
   <div class="chatonly sect"><span>專案</span><button id="newProj" title="新增專案">＋</button></div>
   <div class="chatonly" id="projs"></div>
   <div class="chatonly sect"><span id="histLabel">對話</span></div>
   <div class="chatonly" id="hist"></div>
-  <div class="codeonly sect"><span>工作資料夾</span><button id="newCode" title="新增工作資料夾（AI 可以在裡面寫程式、執行指令）">＋</button></div>
+  <div class="codeonly sect"><span>工作資料夾</span><button id="newCode" title="新增工作資料夾">＋</button></div>
   <div class="codeonly" id="codeTree"></div>
-  <div id="ver"><span id="verText"></span> · <a href="#" id="checkUpd">檢查更新</a> · <a href="#" id="verPrefs">⚙ 設定</a></div>
+  <button id="acctBtn" aria-expanded="false" aria-controls="acctPop" title="帳號與額度"></button>
+  <div id="ver"><span id="verText"></span> · <a href="#" id="checkUpd">檢查更新</a> · <a href="#" id="verTidy">🧹 整理</a> · <a href="#" id="verPrefs">⚙ 設定</a></div>
   <div id="sideResize" title="拖曳調整寬度（雙擊恢復預設）"></div>
 </aside>
+<div id="acctPop" role="dialog" aria-label="帳號與額度" hidden></div>
 <main id="main">
   <div id="bar">
     <button class="ghost" id="toggleSide" title="顯示側欄">☰</button>
     <label>模型 <select id="family"><option>載入中…</option></select></label>
-    <label title="只列出這個模型實際支援的強度">思考強度 <select id="effort"></select></label>
+    <label>思考強度 <select id="effort"></select></label>
     <span class="sp"></span>
     <button class="ghost on" id="updBtn" hidden></button>
     <button class="ghost" id="projChip" title="管理專案檔案與指示"></button>
     <button class="ghost" id="usageChip" title="查看用量">用量</button>
-    <button class="ghost" id="outputBtn" title="打開 output 資料夾（對話中請 AI 產生的檔案都存在這裡）">📂 輸出</button>
+    <button class="ghost" id="outputBtn" title="打開輸出資料夾">📂 輸出</button>
     <button class="ghost" id="prefBtn" title="設定">⚙ 設定</button>
   </div>
   <div id="banner" hidden></div>
   <div id="msgsWrap">
     <div id="msgs" style="flex:1"><div class="wrap" id="list">
-      <div id="empty"><h2>Antigravity CLI</h2><p>輸入問題，或把 PDF / 圖片拖進來、直接 Ctrl+V 貼上截圖。</p></div>
+      <div id="empty"></div>
     </div></div>
     <button id="jump">↓ 跳到最新</button>
     <nav id="outline" aria-label="問題索引"></nav>
@@ -486,10 +571,10 @@ body.resizing{cursor:col-resize;user-select:none}
     <div id="permDock" hidden></div>
     <div id="box">
       <div id="chips"></div>
-      <textarea id="input" rows="2" placeholder="問點什麼…（Enter 送出，Shift+Enter 換行）" hidden></textarea>
+      <textarea id="input" rows="2" placeholder="問點什麼…" hidden></textarea>
       <div id="ed" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false"></div>
       <div id="mcpPanel" hidden>
-        <div class="mph"><b>MCP 工具</b><span class="meta">開著的工具，模型使用前都會先詢問你</span><span class="sp"></span><button id="mcpClose">✕</button></div>
+        <div class="mph"><b>MCP 工具</b><span class="sp"></span><button id="mcpClose">✕</button></div>
         <div id="mcpList"></div>
         <div id="mcpPresets"></div>
         <details id="mcpNew"><summary>＋ 新增 MCP 工具</summary>
@@ -497,18 +582,20 @@ body.resizing{cursor:col-resize;user-select:none}
             <input id="mcpName" placeholder="名稱（英文，例如 my-tool）">
             <input id="mcpCmd" placeholder="指令（例如 npx、python、C:\路徑\程式.exe）">
             <input id="mcpArgs" placeholder="參數，用空白分開（例如 -y some-mcp-server）">
-            <div class="meta">或直接貼上 mcp.json（Cursor、LM Studio、Claude 的格式都可以）：</div>
+            <div class="meta">或貼上 mcp.json</div>
             <textarea id="mcpJson" placeholder='{"mcpServers": {"名稱": {"command": "...", "args": ["..."]}}}'></textarea>
             <div class="mrow"><button id="mcpAdd">加入</button><span class="meta" id="mcpMsg"></span></div>
-            <div class="meta warn">只加入你信任的來源：MCP 工具可以執行程式、讀寫檔案、連網。</div>
+            <div class="meta warn">MCP 工具可以執行程式、讀寫檔案、連網，只加你信任的。</div>
           </div>
         </details>
       </div>
+      <div id="rcpPanel" hidden></div>
       <div id="row">
         <button id="attach" title="附加檔案">📎 附件</button>
-        <button id="mcpBtn" title="MCP 工具：讓模型使用其他程式的功能（Naiz Studio、REA…），可以自己加">🔌 工具</button>
+        <button id="rcpBtn" title="範本">📋 範本</button>
+        <button id="mcpBtn" title="MCP 工具">🔌 工具</button>
         <input type="file" id="fileIn" multiple hidden>
-        <span id="autoTag" title="自動模式：執行指令、MCP 工具都不會再詢問（在 設定 → 一般 關閉）" hidden>自動模式</span>
+        <span id="autoTag" title="執行指令不會再詢問。在 設定 → 一般 關閉" hidden>自動模式</span>
         <span class="hint" id="hint"></span>
         <span id="micLevel" hidden aria-hidden="true"></span>
         <button id="micBtn" title="語音輸入" aria-label="語音輸入" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -520,9 +607,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="lumdlg" class="tall">
   <h3 style="margin-top:0">LUMINA.md：<span id="lumName"></span></h3>
   <div class="dbody">
-    <p class="note">這個資料夾的專案說明：每個新的工作階段開頭都會放進去（不管用哪個模型都看得到同一份）。
-      寫專案在做什麼、怎麼編譯執行、慣例與注意事項；保持精簡。AI 發現長期有效的慣例時也會自己更新。
-      檔案位置：<code id="lumPath"></code></p>
+      <p class="note"><code id="lumPath"></code></p>
     <textarea id="lumText" style="height:320px;font-family:Consolas,monospace"></textarea>
   </div>
   <div class="dbtns"><button id="lumTpl">套用範本</button><span class="sp"></span><button id="lumClose">取消</button><button class="primary" id="lumSave">儲存</button></div>
@@ -532,17 +617,17 @@ body.resizing{cursor:col-resize;user-select:none}
   <div class="dbody">
   <label class="f">專案名稱</label>
   <input type="text" id="pname">
-  <label class="f">專案指示（這個專案的新對話會自動附上，例如「這些是我們實驗室 transmon 相關論文」）</label>
-  <textarea id="pinstr"></textarea>
-  <label class="f">🧠 專案記憶（這個專案每個新對話開頭都會帶上）</label>
+  <label class="f">專案指示</label>
+  <textarea id="pinstr" placeholder="例如：這些是我們實驗室的 transmon 論文"></textarea>
+  <label class="f">專案記憶</label>
   <textarea id="pmem" hidden></textarea>
   <div id="pmemPreview" class="mempv" title="點一下展開查看／編輯"></div>
   <div class="memrow">
-    <label><input type="checkbox" id="pmemAuto"> 每次對話後自動更新記憶（用快速的小模型，額度很少）</label>
-    <span><span id="pmemCount"></span> <span id="pmemInfo"></span> <button id="pmemRebuild" title="讀這個專案的所有對話，重新整理一份記憶">從所有對話重建</button></span>
+    <label><input type="checkbox" id="pmemAuto"> 每次對話後自動更新</label>
+    <span><span id="pmemCount"></span> <span id="pmemInfo"></span> <button id="pmemRebuild">從所有對話重建</button></span>
   </div>
   <div id="ptrans"></div>
-  <label class="f">專案檔案（模型會依問題自己挑需要的檔案讀；可直接把檔案拖進下面框框）</label>
+  <label class="f">專案檔案</label>
   <div id="pfiles"></div>
   <input type="file" id="pfileIn" multiple hidden>
   </div>
@@ -556,7 +641,7 @@ body.resizing{cursor:col-resize;user-select:none}
     <span class="tabs"><button data-tab="view" class="on">預覽</button><button data-tab="edit">編輯</button></span></div>
   <div class="dbody">
     <div id="memView" class="bubble"></div>
-    <textarea id="memEdit" hidden placeholder="還沒有記憶。在這個專案裡對話後會自動整理；也可以自己寫下要它記住的事（Markdown）。"></textarea>
+    <textarea id="memEdit" hidden placeholder="還沒有記憶"></textarea>
   </div>
   <div class="r" style="justify-content:space-between;align-items:center">
     <span id="memCount" class="meta"></span>
@@ -571,22 +656,15 @@ body.resizing{cursor:col-resize;user-select:none}
       <h4>一般</h4>
       <div class="srow"><b>送出訊息</b><span class="sp"></span>
         <span class="seg" data-key="send_key"><button data-v="enter">Enter 送出</button><button data-v="ctrl_enter">Ctrl+Enter 送出</button></span></div>
-      <p class="note">選「Ctrl+Enter 送出」時，Enter 是換行，打長篇推導或貼程式碼不會手滑送出。</p>
       <div class="srow"><b>自動模式（不再詢問）</b><span class="sp"></span><input type="checkbox" data-key="auto_approve"></div>
-      <p class="note warn">開啟後，模型要執行指令、使用 MCP 工具時都直接執行，<b>不會再跳出確認</b>，包括有風險的操作（刪除檔案、安裝軟體、連網）。
-      只在你信任這次的工作時開啟。安全設定裡「一律禁止」的操作仍然會被擋。</p>
+      <p class="note warn">刪除檔案、安裝軟體、連網都會直接執行。</p>
       <div class="srow"><b>需要確認時響提示音</b><span class="sp"></span><input type="checkbox" data-key="chime"></div>
-      <p class="note">模型要執行指令、要下載元件等需要你按確認時，會響一聲；Lumina 在背景時分頁標題也會閃。</p>
       <div class="srow"><b>新對話的預設模型</b><span class="sp"></span><select data-key="default_model" id="defModel"></select></div>
-      <p class="note">選「沿用上次用的」時，會記住你最後選的模型。</p>
       <div class="srow"><b>本地模型伺服器</b><span class="sp"></span><input data-key="local_url" class="sinput" style="width:260px"></div>
       <div class="srow"><b>本地模型</b><span class="sp"></span><input data-key="local_models" class="sinput" style="width:260px"></div>
-      <p class="note">用你電腦上的模型回答（不用網路、不用額度）。先安裝並開啟 Ollama（網址 http://localhost:11434/v1）或 LM Studio（http://localhost:1234/v1），
-      模型名稱用逗號分隔，例如 qwen3:8b, qwen3:14b，儲存後會出現在模型選單的「本地 · …」。第一次使用會詢問要不要下載 Antigravity SDK（約 90 MB）。
-      小模型比較會寫錯工具呼叫，建議用支援工具呼叫的模型（例如 Qwen3）。</p>
+      <p class="note">Ollama：http://localhost:11434/v1　LM Studio：http://localhost:1234/v1<br>模型名稱用逗號分隔，例如 qwen3:8b, qwen3:14b</p>
       <div class="srow"><b>常駐指示</b></div>
-      <p class="note">每個新對話的第一則訊息前會自動附上這段文字（例如你的科系、回答語言、偏好的說明方式）。</p>
-      <textarea data-key="instructions" class="sarea"></textarea>
+      <textarea data-key="instructions" class="sarea" placeholder="例如：科系、回答語言、偏好的說明方式"></textarea>
     </section>
     <section data-title="外觀">
       <h4>外觀</h4>
@@ -594,11 +672,9 @@ body.resizing{cursor:col-resize;user-select:none}
         <span class="seg" data-key="font_size"><button data-v="small">小</button><button data-v="normal">標準</button><button data-v="large">大</button></span></div>
       <div class="srow"><b>對話寬度</b><span class="sp"></span>
         <span class="seg" data-key="chat_width"><button data-v="narrow">窄</button><button data-v="normal">標準</button><button data-v="wide">寬</button><button data-v="full">滿版</button></span></div>
-      <p class="note">讀長篇推導用「窄」或「標準」比較不累；貼表格或程式碼可以用「寬」。</p>
       <div class="srow"><b>背景圖片</b><span class="meta" id="bgCount"></span>
         <span class="sp"></span><button id="bgAdd">＋ 加入圖片</button><button id="bgFolder">開啟圖片資料夾</button></div>
-      <p class="note">內建 5 張背景（會依深淺色自動換版本）；也可以把自己的圖片放進圖片資料夾（setting\images）或按「加入圖片」。</p>
-      <div class="srow"><b>隨機輪播</b><span class="meta">每次開啟介面隨機換一張</span><span class="sp"></span><label class="tg"><input type="checkbox" data-key="bg_random"><i></i></label></div>
+      <div class="srow"><b>隨機輪播</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="bg_random"><i></i></label></div>
       <div id="bgList"></div>
       <input type="file" id="bgFile" accept="image/*" multiple hidden>
       <div class="srow"><b>填充方式</b></div>
@@ -606,58 +682,51 @@ body.resizing{cursor:col-resize;user-select:none}
         <button data-v="cover">覆蓋</button><button data-v="contain">完整</button><button data-v="stretch">延展</button>
         <button data-v="center">置中</button><button data-v="tile">並排</button><button data-v="manual">自由</button>
       </div>
-      <p class="note" id="bgModeNote"></p>
       <div class="slider"><span>透明度</span><input type="range" id="bgAlpha" min="0" max="100" step="1"><output></output></div>
       <div class="slider"><span>模糊</span><input type="range" id="bgBlur" min="0" max="20" step="1"><output></output></div>
       <div class="slider pos"><span>水平位置</span><input type="range" id="bgX" min="0" max="100" step="1"><output></output></div>
       <div class="slider pos"><span>垂直位置</span><input type="range" id="bgY" min="0" max="100" step="1"><output></output></div>
       <div class="slider man"><span>縮放</span><input type="range" id="bgScale" min="10" max="300" step="5"><output></output></div>
-      <p class="note">有背景時，對話文字、公式和程式碼會加上半透明底色，避免背景影響閱讀。</p>
     </section>
     <section data-title="回覆與公式">
       <h4>回覆與公式</h4>
       <div class="srow"><b>回答完成時播放提示音</b><span class="sp"></span><button id="testSound">試聽</button><label class="tg"><input type="checkbox" data-key="notify_sound"><i></i></label></div>
       <div class="srow"><b>回答完成時在分頁標題提醒</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="notify_title"><i></i></label></div>
-      <p class="note">只在你切到其他視窗或分頁時提醒（例如等 Pro 長推導時去看講義）。</p>
       <div class="srow"><b>預測我的下一句（Tab 採用）</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="suggest_reply"><i></i></label></div>
-      <p class="note">回答完會在空白的輸入框顯示灰色的建議，按 Tab 就填進去；直接打字就會忽略。用快速的小模型預測，額度很少。</p>
       <div class="srow"><b>顯示訊息時間與對話建立時間</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="show_times"><i></i></label></div>
       <div class="srow"><b>點公式複製 LaTeX 原始碼</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="latex_copy"><i></i></label></div>
-      <p class="note">點一下回答裡的公式，就會複製它的 LaTeX（例如 <code>$\langle x|\psi\rangle$</code>），可以直接貼到 Overleaf 或 Word。</p>
-      <div class="srow"><b>執行指令與 Lumina Code</b></div>
-      <p class="note">一般對話和專案是「💬 對話模式」：AI 可以讀檔、用內建工具讀 PDF 和 Office 檔、把檔案寫到 output；
-        需要執行指令（例如用 Python 算數據）時會跳出授權卡讓你決定，指令只能在附件、output 和這段對話的暫存資料夾裡跑。
-        要讓 AI 改你自己資料夾裡的程式，請切到左上角的「&lt;/&gt; Code」並加入工作資料夾，每輪都有檢查點可以復原。
-        刪除資料夾、改系統設定、碰密碼與金鑰等操作一律擋下。<b>注意：允許 python、powershell 等於讓 AI 在你的電腦上做任何事</b>，請看過內容再允許。</p>
+      <div class="srow"><b>執行指令</b></div>
+      <p class="note warn">允許 python、powershell 等於讓 AI 在你的電腦上做任何事，看過內容再允許。</p>
       <div id="permBox"></div>
       <div class="srow"><b>產生 PDF 後讓模型檢查成品</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="pdf_verify"><i></i></label></div>
-      <p class="note">PDF 編譯好後，把每一頁轉成圖片讓模型「看成品」：檢查頁數是否符合要求、版面有沒有跑掉、公式（例如括號位置）與內容有沒有錯，有問題就自動修正再重新產生。模型只看原始碼時常看不出這些問題。會多花一點時間與額度。</p>
+      <p class="note">會多花時間和額度。</p>
+    </section>
+    <section data-title="網頁版">
+      <h4>網頁版</h4>
+      <div class="srow"><b>使用 Gemini 網頁版的額度</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="web_on"><i></i></label></div>
+      <p class="note warn">Google 的條款不允許用程式操作網頁版。少量使用目前沒查到帳號被停的案例，但不能保證，不要用重要的帳號。</p>
+      <div class="srow"><b>3 天沒用就刪掉網頁上的對話</b><span class="sp"></span><label class="tg"><input type="checkbox" data-key="web_forget"><i></i></label></div>
+      <p class="note">只刪 Lumina 開的，Lumina 裡的紀錄會留著。</p>
+      <div class="srow" id="webMine"><span class="note" id="webMineText"></span><span class="sp"></span><button id="webForget">現在就刪</button></div>
     </section>
     <section data-title="用量">
       <h4>用量</h4>
-      <div class="srow"><b>額度不足提醒</b><span class="sp"></span>
+      <div class="srow"><b>額度剩多少時提醒</b><span class="sp"></span>
         <span class="seg" data-key="quota_warn"><button data-v="0">不提醒</button><button data-v="10">10%</button><button data-v="15">15%</button><button data-v="25">25%</button></span></div>
-      <p class="note">目前模型那一組的 5 小時或每週額度剩下低於這個比例時，上方會出現提醒，避免趕作業時突然被限流。</p>
     </section>
     <section data-title="資料">
       <h4>資料</h4>
       <div class="srow"><b>匯出目前對話</b><span class="sp"></span><button id="exportBtn">匯出成 Markdown</button></div>
-      <p class="note">存到 output 資料夾，可以放進 Notion、Obsidian 或報告裡。</p>
       <div class="srow"><b>備份全部資料</b><span class="sp"></span><button id="backupBtn">建立備份</button></div>
-      <p class="note">把對話、專案（含上傳的檔案與記憶）和設定打包成一個 zip，存到 output 資料夾。換電腦時很方便。</p>
       <div class="srow"><b>匯入備份</b><span class="sp"></span><button id="importBtn">選擇備份檔</button><input type="file" id="importFile" accept=".zip" hidden></div>
-      <p class="note">只會補上目前沒有的對話、專案和設定，已經存在的不會被覆蓋。</p>
+      <p class="note">不會覆蓋已經有的資料。</p>
+      <div class="srow"><b>Antigravity 帳號</b><span class="sp"></span><span id="agyWho" class="note">…</span><button id="agySwitch">換帳號</button></div>
       <div class="srow"><b>Antigravity（agy）版本</b><span class="sp"></span><span id="agyVer" class="note">…</span><button id="agyUpdate">檢查更新</button></div>
-      <p class="note">新模型通常要更新 agy 才會出現。Lumina 每 6 小時也會在背景自動更新一次；按這裡可以馬上更新，更新完模型清單會重新整理。</p>
-      <div class="srow"><b>agy 暫存</b><span class="sp"></span><button data-folder="agy">開啟</button><button id="agyClean">清理</button></div>
-      <p class="note" id="agyStat">計算中…</p>
-      <p class="note">agy 會為每段對話留一份暫存（讀過的 PDF 副本、生成的圖片等）。「清理」只會刪掉這個介面建立、而且對話已經不在的部分；你在終端機用 agy 的對話不會被動到。</p>
+      <div class="srow"><b>整理與清理</b><span class="sp"></span><button data-folder="agy">agy 資料夾</button><button id="tidyOpen">🧹 整理</button></div>
       <div class="srow"><b>資料夾</b><span class="sp"></span><button data-folder="output">輸出</button><button data-folder="setting">設定</button><button data-folder="data">資料</button></div>
-      <p class="note">output、setting、data 都是你的個人資料，更新時不會被動到。</p>
     </section>
     <section data-title="元件">
       <h4>元件</h4>
-      <p class="note">需要時才下載的工具。用到時會先在對話裡詢問；也可以在這裡先安裝或移除。元件放在主目錄的 components 資料夾，不會被更新覆蓋。</p>
       <div id="compList"></div>
     </section>
     <section data-title="更新與關於">
@@ -674,15 +743,19 @@ body.resizing{cursor:col-resize;user-select:none}
     <span><button id="sRevert">還原</button> <button id="sSave" class="primary">儲存</button></span>
   </div>
 </dialog>
+<dialog id="tdlg" class="tall wide">
+  <div class="dhead"><h3>🧹 整理</h3><button id="tClose" class="x" title="關閉">✕</button></div>
+  <div id="tBody"></div>
+</dialog>
 <dialog id="scdlg">
   <h3 style="margin-top:0">建立桌面捷徑</h3>
-  <p>要在桌面建立「Lumina」的捷徑嗎？之後雙擊捷徑就能開啟介面，更新後也會沿用同一個捷徑。</p>
+  <p>在桌面建立 Lumina 的捷徑？</p>
   <div class="r"><button id="scNo">不用</button><button id="scYes">建立</button></div>
 </dialog>
 <dialog id="updlg">
   <h3 style="margin-top:0" id="updTitle">有新版本</h3>
   <div id="updBody" class="bubble" style="max-height:45vh;overflow:auto"></div>
-  <p class="meta">更新只會換掉程式檔案；你的對話紀錄、專案、上傳的檔案和設定（data 資料夾）都不會動到。更新完會自動重新啟動。</p>
+  <p class="meta">對話、專案和設定不會動到。更新完會自動重新啟動。</p>
   <div class="r"><button id="updLater">稍後</button><button id="updGo">更新</button></div>
 </dialog>
 <dialog id="udlg">
@@ -909,7 +982,11 @@ function startStatus(a){
 }
 function stepLabel(s){
   const p = s.params || {};
-  const target = p.AbsolutePath || p.Url || p.url || p.query || p.Query || p.CommandLine || p.SearchPath || p.DirectoryPath || "";
+  if (s.tool === "call_mcp_tool"){          // MCP：顯示是哪個工具、讀哪個檔，不只寫 call_mcp_tool
+    const m = p.Arguments || {}, what = m.file || m.query || m.program || "";
+    return `${p.ServerName || ""} / ${p.ToolName || ""}${what ? "：" + (String(what).length > 80 ? "…" + String(what).slice(-80) : what) : ""}`;
+  }
+  const target = p.Path || p.AbsolutePath || p.TargetFile || p.Url || p.url || p.query || p.Query || p.CommandLine || p.SearchPath || p.DirectoryPath || "";
   return `${s.tool}${target ? "：" + (String(target).length > 80 ? "…" + String(target).slice(-80) : target) : ""}`;
 }
 
@@ -946,7 +1023,7 @@ function paintPlan(){ planOn = false; }
 // 「先規劃」「找碴」按鈕已拿掉：模型自己判斷要不要先問清楚、什麼時候叫找碴子代理（像 Claude Code）
 function showPlanCard(a){
   const c = document.createElement("div"); c.className = "plancard";
-  c.innerHTML = `<span class="pt">📋 規格書已寫在工作資料夾的 SPEC.md。想修改就直接在下面說；沒問題就開始實作。</span><button>▶ 照規格開始實作</button>`;
+  c.innerHTML = `<span class="pt">規格書：SPEC.md</span><button>▶ 照規格開始實作</button>`;
   c.querySelector("button").onclick = () => {
     store.set(planKey(), ""); paintPlan(); c.remove();
     $("#input").value = PLAN_GO; send();
@@ -1013,7 +1090,7 @@ async function runTurn(text, files, fork){
           if (su.step_type === "agent_response" && su.text_delta){ reply += su.text_delta; st.hide(); }
           if (su.step_type === "tool" && su.state === "ACTIVE"){
             toolRow(a, {tool:su.tool_name, params:(su.tool_info||{}).parameters});
-            st.set(su.tool_name === "search_web" ? "上網搜尋中" : su.tool_name === "view_file" ? "讀取檔案中" : "使用工具 " + su.tool_name);
+            st.set(su.tool_name === "search_web" ? "上網搜尋中" : su.tool_name === "read_file" ? "讀取檔案中" : "使用工具 " + (su.tool_name === "call_mcp_tool" ? ((su.tool_info||{}).parameters||{}).ToolName || "MCP" : su.tool_name));
           }
           if (su.step_type === "tool" && su.state === "DONE") st.set("模型思考中");
           if (Date.now() - lastRender > 120){ a.bubble.innerHTML = renderMd(reply); lastRender = Date.now(); if (viewing()) scrollDown(); }
@@ -1030,6 +1107,11 @@ async function runTurn(text, files, fork){
         if (ev.event === "pdf_fixing"){ st.set(`PDF 排版有錯，自動修正中（第 ${ev.attempt} 次）`); }
         if (ev.event === "code_fixing"){ st.set(ev.name === "驗收測試" ? `驗收測試沒通過，自動修正中（第 ${ev.attempt} 次）`
                                                                     : `${ev.name} 編譯有錯，自動修正中（第 ${ev.attempt} 次）`); }
+        if (ev.event === "web_status") st.set(`副帳 ${ev.slot} · 第 ${ev.round} 則` + (ev.chars == null ? "，送出中" : ev.chars ? `，已寫 ${ev.chars.toLocaleString()} 字` : "，思考中"));
+        if (ev.event === "web_limit") showWebLimit(a, ev, st);
+        if (ev.event === "file_note"){ actRow(a, "perm", "附件提醒：" + ev.text); toast("⚠ " + ev.text); }
+        if (ev.event === "suggest_recipe") showSuggestRecipe(a, ev);
+        if (ev.event === "unknown_tool") actRow(a, "perm", unknownLine(ev));
         if (ev.event === "stop_check"){ actRow(a, "perm", stopLine(ev)); }
         if (ev.event === "accept_checking"){ st.set("回答完成，介面正在重跑驗收測試…"); }
         if (ev.event === "pdf_checking"){ st.set(`模型正在檢查 ${ev.name} 的成品（第 ${ev.attempt} 輪）`); }
@@ -1045,8 +1127,8 @@ async function runTurn(text, files, fork){
         if (ev.event === "compacted" || ev.event === "compact_soon"){
           const n = document.createElement("div"); n.className = "permnote ok";
           n.textContent = ev.event === "compacted"
-            ? `📦 前面 ${ev.count} 則訊息已整理成摘要，交給新的對話接手（對話太長時會變慢、多花額度）。畫面上的內容都還在。`
-            : "📦 這段對話已經很長，下一則訊息會先自動把前文整理成摘要，速度會比較快。";
+            ? `前面 ${ev.count} 則已整理成摘要`
+            : "下一則會先把前文整理成摘要";
           ev.event === "compacted" ? a.el.prepend(n) : a.el.insertBefore(n, a.meta);
         }
         if (ev.event === "permission_done") showPermissionNote(a, ev);
@@ -1054,6 +1136,7 @@ async function runTurn(text, files, fork){
           if (ev.conversation_id){ rekey(ev.conversation_id); loadHistory(); }
           if (planned && !ev.error) showPlanCard(a);
           if (ev.error && !reply){ a.bubble.innerHTML = `<div class="err">${escapeHtml(ev.error)}</div>`; }
+          if (ev.web_halt === "agy") webHandover = true;
           if (ev.model_gone){ a.meta.textContent = ""; loadModels(true); }   // 模型被拿掉：重抓清單，自動改選可用的模型
         }
       }
@@ -1076,6 +1159,12 @@ async function runTurn(text, files, fork){
   if (reply && !needComp && viewing()) fetchSuggestion(text, reply);
   // 新對話的標題由 Flash 在背景產生，過一下再更新左側清單
   if (wasNew || (fork && fork.keep === 0)) [6000, 15000].forEach(t => setTimeout(loadHistory, t));
+  loadWeb();
+  if (webHandover){                                     // 選了「交給 Antigravity」：換回 Antigravity 的模型，帶著前文接著做
+    webHandover = false;
+    const fam = families.find(f => f.group === "Antigravity");
+    if (fam && viewing()){ $("#family").value = fam.key; $("#family").onchange({target:$("#family")}); runTurn("接著完成上面的工作。", [], null); }
+  }
 }
 async function stop(){
   const r = curRun();
@@ -1646,7 +1735,7 @@ function fillEffort(fam, wantId){
   }
   sel.disabled = fam.variants.length < 2;
   if (fam.variants.some(v => v.id === wantId)) sel.value = wantId;
-  else { const hi = fam.variants.find(v => v.level === "high"); sel.value = (hi || fam.variants[0]).id; }
+  else { const hi = fam.variants.find(v => v.level === (fam.key.startsWith("web:") ? "medium" : "high")); sel.value = (hi || fam.variants[0]).id; }
 }
 function setModel(id){
   const fam = families.find(f => f.variants.some(v => v.id === id));
@@ -1658,11 +1747,15 @@ function setModel(id){
 async function loadModels(refresh = true, cached = false){
   const sel = $("#family");
   try {
-    const saved = store.get("model", "");     // 沒選過：用伺服器挑的預設（不寫死模型 ID，Google 下架模型時才不會壞）
+    let saved = store.get("model", "");     // 沒選過：用伺服器挑的預設（不寫死模型 ID，Google 下架模型時才不會壞）
     const j = await (await fetch(`/api/models?refresh=${refresh ? 1 : 0}&cached=${cached ? 1 : 0}&want=${encodeURIComponent(saved)}`)).json();
     if (!j.models.length && families.length) return;          // 背景重抓失敗：保留目前的清單，不要清掉
     $("#banner").hidden = !j.error; $("#banner").textContent = j.error ? "⚠ " + j.error : "";
     families = groupModels(j.models);
+    if (saved.startsWith("web:")){            // 網頁版：以前存的沒有思考程度；關掉或登出時整組不在，都不是下架
+      const f = families.find(x => x.key === saved.replace(/-(low|medium|high|xhigh|max)$/, ""));
+      if (!f) saved = ""; else if (!f.variants.some(v => v.id === saved)) saved = f.variants[0].id;
+    }
     sel.innerHTML = "";
     const groups = new Map();                     // 分組顯示：Antigravity（雲端）、LM Studio／Ollama（本地）
     for (const f of families){
@@ -1681,9 +1774,10 @@ async function loadModels(refresh = true, cached = false){
     if ($("#homeModel")) $("#homeModel").textContent = modelLabel(currentModel());
   } catch { sel.innerHTML = `<option value="">（伺服器未回應）</option>`; }
 }
+let webHandover = false;            // 使用者選了「交給 Antigravity」：這輪結束後換模型接著做
 $("#family").onchange = e => {
   const fam = families.find(f => f.key === e.target.value);
-  fillEffort(fam, null); store.set("model", currentModel()); paintUsage();
+  fillEffort(fam, null); store.set("model", currentModel()); paintUsage(); paintAcct();
 };
 $("#effort").onchange = () => { store.set("model", currentModel()); paintUsage(); };
 
@@ -1698,7 +1792,7 @@ let usage = null;
 // agy /usage 會列出每個用量池「包含哪些模型」，照這個對應（Google 新增或調整池子時不用改程式）。
 // Orchestrator 會自己分派：規劃階段用 Argon、寫碼階段用 Hydrogen，所以兩個池子都會扣。本地模型不計額度。
 function poolsOf(id){
-  if (!usage || !id || id.startsWith("local:")) return [];
+  if (!usage || !id || /^(local|web):/.test(id)) return [];
   const fam = (modelLabel(id).split(" · ")[0] || "").toLowerCase();
   const has = (g, name) => g.name.toLowerCase() === name || (g.description || "").toLowerCase().includes(name);
   const find = name => usage.groups.findIndex(g => has(g, name));
@@ -1721,7 +1815,7 @@ async function refreshUsage(){
     const j = await (await fetch("/api/usage")).json();
     if (j.groups) usage = j;
   } catch {}
-  paintUsage(); checkQuota();
+  paintUsage(); checkQuota(); paintAcct();
 }
 // 用量小工具（仿 Claude Code Usage Monitor）：5h／7d 兩條 10 格的進度條，顯示「已用 %」與重置倒數
 function countdown(iso){
@@ -1732,6 +1826,10 @@ function paintUsage(){
   const chip = $("#usageChip");
   if (!usage){ chip.innerHTML = `<span class="ulabel">用量</span>`; return; }
   const pools = poolsOf(currentModel());
+  if (onWeb() && curSlot()){
+    const s = curSlot(), l = slotLeft(s), w = s.usage.week == null ? null : Math.round(100 - s.usage.week);
+    chip.innerHTML = `<span class="ulabel">副帳 ${s.slot}${l == null ? "" : ` · 5 小時剩 ${l}%`}${w == null ? "" : ` · 每週剩 ${w}%`}</span>`; chip.title = "左下角可以看全部帳號"; return;
+  }
   if (!pools.length){ chip.innerHTML = `<span class="ulabel">${currentModel().startsWith("local:") ? "本地 · 不計額度" : "用量"}</span>`; chip.title = ""; return; }
   const rows = [];
   for (const gi of pools){
@@ -1900,7 +1998,7 @@ async function loadCode(){
   if (!codeWs && workspaces.length) codeWs = workspaces[workspaces.length - 1].id;
   store.set("codeWs", codeWs);
   const tree = $("#codeTree"); tree.innerHTML = "";
-  if (!workspaces.length) tree.innerHTML = `<div class="pfempty">按右邊的 ＋ 加入一個資料夾，讓 AI 在裡面寫程式</div>`;
+  if (!workspaces.length) tree.innerHTML = `<div class="pfempty">還沒有資料夾</div>`;
   workspaces.forEach((w, wi) => {
     const g = document.createElement("div"); g.className = "wsgroup" + (w.id === codeWs ? " cur" : "");
     const head = listItem("🛠 " + w.name, false, [
@@ -1917,8 +2015,7 @@ async function loadCode(){
     for (const it of lists[wi].slice(0, 30)){
       const d = listItem(it.title || "（未命名）", it.id === convId, [
         ["✎", "改名", () => inlineRename(d, it.title || "", v => post("/api/rename", {id:it.id, title:v}))],
-        ["🗑", "刪除", async () => { if (!confirm("刪除這個工作階段的紀錄？（資料夾裡的檔案不會動）")) return;
-          await post("/api/delete", {id:it.id}); if (it.id === convId) newConv(); else loadCode(); }],
+        ["🗑", "刪除", async () => { await trashConv(it); if (it.id === convId) newConv(); else loadCode(); }],
       ]);
       d.classList.add("wsitem");
       d.onclick = () => openConv(it.id);
@@ -1973,7 +2070,7 @@ async function openProjectDialog(){
 }
 function paintProjectFiles(files){
   const box = $("#pfiles"); box.innerHTML = "";
-  if (!files.length){ box.innerHTML = `<div class="pfempty">還沒有檔案。按「＋ 上傳檔案」或把 PDF 拖進這個框框。</div>`; return; }
+  if (!files.length){ box.innerHTML = `<div class="pfempty">把檔案拖進來</div>`; return; }
   for (const f of files){
     const r = document.createElement("div"); r.className = "pf";
     r.innerHTML = `<span>📄</span><a target="_blank"></a><span class="s"></span><button title="從專案移除">🗑</button>`;
@@ -2026,7 +2123,7 @@ function memTab(tab){
   document.querySelectorAll("#memdlg .tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   $("#memView").hidden = tab !== "view"; $("#memEdit").hidden = tab !== "edit";
   if (tab === "view") $("#memView").innerHTML = $("#memEdit").value.trim() ? renderMd($("#memEdit").value)
-    : `<p class="meta">還沒有記憶。切到「編輯」可以自己寫下要它記住的事。</p>`;
+    : `<p class="meta">還沒有記憶</p>`;
   else $("#memEdit").focus();
 }
 function paintMemDlgCount(){
@@ -2059,7 +2156,7 @@ function paintMemory(p){
   $("#pmemInfo").textContent = p.memory_updated ? "· 上次更新：" + new Date(p.memory_updated * 1000).toLocaleString("zh-TW", {hour12:false}) : "";
   paintMemCount();
   if (p.transcripts !== undefined)
-    $("#ptrans").textContent = p.transcripts ? `🔎 這個專案有 ${p.transcripts} 段過去的對話，記憶裡沒有的細節，模型需要時會自己搜尋。` : "";
+    $("#ptrans").textContent = p.transcripts ? `過去的對話 ${p.transcripts} 段` : "";
 }
 $("#pmemRebuild").onclick = async () => {
   if ($("#pmem").value.trim() && !confirm("會讀這個專案的所有對話，重新整理記憶（目前的記憶會當作基礎一起參考）。繼續？")) return;
@@ -2157,9 +2254,7 @@ async function loadHistory(){
       ["✎", "改名", () => inlineRename(d, it.title || "", v => post("/api/rename", {id:it.id, title:v}))],
       ["⇄", "移到專案", () => moveConvMenu(d, it)],
       ["🗑", "刪除", async () => {
-        if (!confirm("刪除這筆對話紀錄？\n\n只有這段對話用到的附件（圖片、PDF）會一起從電腦刪除；AI 產生到 output 資料夾的檔案會保留。")) return;
-        const r = await post("/api/delete", {id:it.id});
-        if (r.freed) toast(`已刪除，附件一起清掉 ${fmtMB(r.freed)}`);
+        await trashConv(it);
         if (it.id === convId) newConv(); else loadHistory();
       }],
     ]);
@@ -2187,7 +2282,7 @@ async function openConv(id){
       const a = addAssistant(); a.bubble.classList.remove("typing");
       if (m.t) a.time.textContent = fmtTime(m.t);
       if (m.timeline) m.timeline.forEach(t => t.k === "think" ? addThought(a, t.text)
-                                           : t.k === "perm" ? actRow(a, "perm", permLine(t)) : t.k === "stop" ? actRow(a, "perm", stopLine(t)) : toolRow(a, t));
+                                           : t.k === "perm" ? actRow(a, "perm", permLine(t)) : t.k === "stop" ? actRow(a, "perm", stopLine(t)) : t.k === "note" ? actRow(a, "perm", "附件提醒：" + t.text) : t.k === "unknown" ? actRow(a, "perm", unknownLine(t)) : toolRow(a, t));
       else {
         (m.steps || []).forEach(t => toolRow(a, t));
         (m.thinking || []).forEach(t => addThought(a, t));
@@ -2208,43 +2303,27 @@ async function openConv(id){
 function emptyState(){
   if (area === "code"){
     const w = curWs();
-    if (!w) return `<div id="empty"><h2>&lt;/&gt; Lumina Code</h2><div class="projcard">讓 AI 在你電腦上的資料夾裡寫程式、執行指令（每次都會先問你），每一輪都可以「↶ 復原」。<br>
-      按左邊「工作資料夾」旁的 ＋ 加入一個資料夾開始。</div></div>`;
-    return `<div id="empty"><h2>🛠 ${escapeHtml(w.name)}</h2>
-      <div class="projcard">AI 會在 <code>${escapeHtml(w.work_dir)}</code> 裡建立、修改檔案；執行指令前會在下方詢問你（可以按 1、2、3 選擇），
-        每一輪都有檢查點可以「↶ 復原」，改過的程式會自動編譯檢查。比較大的改動建議把模型換成 Claude Opus。<br>
-        ${w.has_memory ? "📝 已有 LUMINA.md，新的工作階段會帶上它。" : "📝 還沒有 LUMINA.md：寫下專案說明、怎麼編譯執行，AI 每次都會先看。"}
-        <button onclick="openLumina()">編輯 LUMINA.md</button></div></div>`;
+    if (!w) return `<div id="empty"><h2>還沒有工作資料夾</h2><div class="projcard"><button onclick="$('#newCode').click()">＋ 加入資料夾</button></div></div>`;
+    return `<div id="empty"><h2>${escapeHtml(w.name)}</h2>
+      <div class="projcard"><code>${escapeHtml(w.work_dir)}</code><br><button onclick="openLumina()">${w.has_memory ? "編輯" : "建立"} LUMINA.md</button></div></div>`;
   }
   const p = curProject();
   if (!p) return homeHtml();
-  return `<div id="empty"><h2>📁 ${escapeHtml(p.name)}</h2>
-    <div class="projcard">${p.file_count ? `專案裡有 <b>${p.file_count}</b> 份檔案，直接提問即可，模型會自己挑需要的檔案讀，並註明出處。`
-      : `這個專案還沒有檔案。先上傳論文或講義，之後的提問都能引用它們。`}<br>
-      ${p.memory ? `🧠 已有專案記憶（${p.memory.split("\n").filter(l => /^\s*[-*]/.test(l)).length} 條重點），新對話會記得之前討論過的內容。<br>` : ""}
-      <button onclick="openProjectDialog()">管理檔案與指示</button></div></div>`;
+  const mem = (p.memory || "").split("\n").filter(l => /^\s*[-*]/.test(l)).length;
+  return `<div id="empty"><h2>${escapeHtml(p.name)}</h2>
+    <div class="projcard">${p.file_count || 0} 份檔案${mem ? ` · ${mem} 條記憶` : ""}<br>
+      <button onclick="openProjectDialog()">檔案與指示</button></div></div>`;
 }
-/* ---------- 一般對話首頁：問候、最近的對話、小技巧（打開 AI 都有目的，不放快速開始卡片） ---------- */
-const HOME_TIPS = [
-  "你知道嗎？Lumina 來自於 illuminate，意旨為「照亮方向，啟迪智慧」",
-  "直接 <kbd>Ctrl</kbd>+<kbd>V</kbd> 就能貼上截圖",
-  "把多份 PDF 放進「專案」，模型會自己挑需要的讀",
-  "滑鼠移到自己的訊息上可以「✎ 編輯」重新送出",
-  "請 AI「輸出成 md 檔」，檔案會存在 <b>📂 輸出</b> 資料夾",
-  "右側的短線可以快速跳回之前問過的問題",
-  "<kbd>Shift</kbd>+<kbd>Enter</kbd> 換行，<kbd>Enter</kbd> 送出",
-];
+/* ---------- 一般對話首頁：問候、最近的對話（打開 AI 都有目的，不放快速開始卡片和小技巧） ---------- */
 function homeHtml(){
   const h = new Date().getHours();
   const hello = h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
   const day = new Date().toLocaleDateString("zh-TW", {month:"long", day:"numeric", weekday:"long"});
-  const tip = HOME_TIPS[Math.floor(Math.random() * HOME_TIPS.length)];
   return `<div id="empty" class="home">
     <img class="logo" src="/icon.png" alt="">
-    <h1>${hello}，今天想<span class="hl">研究什麼</span>？</h1>
+    <h1>${hello}，今天想研究什麼？</h1>
     <p class="sub">${day} · <span id="homeModel">${escapeHtml(modelLabel(currentModel()) || "")}</span></p>
-    <div class="recent" id="homeRecent" hidden><h5>最近的對話</h5><div class="chipz"></div></div>
-    <p class="tip">💡 ${tip}</p></div>`;
+    <div class="recent" id="homeRecent" hidden><h5>最近的對話</h5><div class="chipz"></div></div></div>`;
 }
 async function fillHome(){
   const home = document.querySelector("#empty.home");
@@ -2296,9 +2375,139 @@ $("#sideResize").ondblclick = () => { setSideWidth(SIDE_DEFAULT); store.set("sid
 
 /* ---------- 資料夾 ---------- */
 const FOLDER_NAMES = {output:"輸出（output）", images:"背景圖片（setting\\images）", setting:"設定（setting）", data:"資料（data）", agy:"agy 暫存"};
-function paintAgyStat(s){
-  $("#agyStat").textContent = !s.exists ? "找不到 agy 的暫存資料夾" :
-    `這個介面：使用中 ${s.in_use.count} 段（${s.in_use.size}）、可清理 ${s.cleanable.count} 段（${s.cleanable.size}）；其他（終端機等）${s.others.count} 段（${s.others.size}），不會動到`;
+async function loadAgyWho(){
+  let r; try { r = await (await fetch("/api/agy_account")).json(); } catch { return null; }
+  $("#agyWho").textContent = r.phase === "waiting" ? "等你在瀏覽器登入…" : r.email || (r.email === "" ? "沒有登入" : "查不到");
+  $("#agySwitch").textContent = r.email ? "換帳號" : "登入"; $("#agySwitch").disabled = r.phase === "waiting";
+  return r;
+}
+$("#agySwitch").onclick = async () => {
+  if ($("#agySwitch").textContent === "換帳號" && !confirm("換 Antigravity 帳號？\n\n會先登出目前的帳號，再打開 Google 登入頁。沒有完成登入前，Lumina 不能回答。")) return;
+  const r = await post("/api/agy_account/switch", {}); if (!r.ok){ toast(r.message); return; }
+  for (let i = 0; i < 160; i++){
+    const s = await loadAgyWho();
+    if (s && s.phase !== "waiting"){ toast(s.phase === "failed" ? s.message : `✔ 已登入 ${s.email}`); if (s.phase !== "failed"){ loadModels(); refreshUsage(); } return; }
+    await new Promise(ok => setTimeout(ok, 2000));
+  }
+};
+/* ---------- 左下角：帳號與額度（主帳 Antigravity ＋ 三格網頁版副帳） ---------- */
+let web = null, agyWho = "", acctMore = 0, acctBusy = "", acctSetup = false;
+const FACE = ["#7d4e38", "#3f5f5a", "#2f4b66", "#8a5a1e", "#4a5d2f", "#8a3b4a"];     // 沒有頭像時的底色：照信箱固定挑一個
+const faceOf = e => FACE[[...String(e || "")].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % FACE.length];
+// left：還剩幾 %（null＝不知道，只畫底圈）
+function avatar(a, left, size, mini){
+  const R = 21, C = 2 * Math.PI * R, seg = C / 10, gap = 2.2, on = left == null ? 0 : Math.ceil(left / 10);
+  const dash = n => n >= 10 ? `${seg - gap} ${gap}` : Array.from({length:n}, () => `${seg - gap} ${gap}`).join(" ") + ` 0 ${C}`;
+  const d = document.createElement("span"); d.className = "av" + (mini ? " mini" : "") + (a.dim ? " off" : ""); d.style.setProperty("--s", size + "px");
+  if (!mini && !a.empty) d.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="t" cx="24" cy="24" r="${R}" stroke-dasharray="${seg - gap} ${gap}"/>${on ? `<circle class="l${left <= 15 ? " low" : ""}" cx="24" cy="24" r="${R}" stroke-dasharray="${dash(on)}"/>` : ""}</svg>`;
+  if (a.empty){ const h = document.createElement("span"); h.className = "hole"; h.textContent = "＋"; d.appendChild(h); return d; }
+  const f = document.createElement(a.avatar ? "img" : "span"); f.className = "face";
+  if (a.avatar){ f.src = "/web-avatar/" + encodeURIComponent(a.avatar); f.alt = ""; }
+  else { f.textContent = (a.name || a.email || "?").trim().slice(0, 1).toUpperCase(); f.style.background = faceOf(a.email); }
+  d.appendChild(f); return d;
+}
+const slotLeft = s => { const u = s.usage || {}; if (s.limited_until) return 0; return u.h5 == null ? null : u.h5_reset && u.h5_reset * 1000 < Date.now() ? 100 : Math.max(0, Math.round(100 - u.h5)); };
+function agyLeft(w){
+  const g = usage && usage.groups && usage.groups.find(x => /gemini/i.test(x.name)), b = g && g.buckets.find(x => x.window === w);
+  return b ? pct(leftOf(b)) : null;
+}
+const mainAcct = () => { const m = (web && web.main) || {}; return {email: agyWho, name: m.email && m.email === agyWho.toLowerCase() ? m.name : agyWho.split("@")[0], avatar: m.email && m.email === agyWho.toLowerCase() ? m.avatar : ""}; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const leftText = (h5, week) => { const d = el("div", "left"), one = (n, v) => v == null ? "" : `${n} 剩 <b class="${v <= 15 ? "bad" : ""}">${v}%</b>`, t = [one("5h", h5), one("7d", week)].filter(Boolean); d.innerHTML = t.length ? t.join("　") : "用量不明"; return d; };
+const curSlot = () => web && web.slots.find(s => s.current && !s.empty);
+const onWeb = () => currentModel().startsWith("web:");
+function paintAcct(){
+  const b = $("#acctBtn"); b.innerHTML = "";
+  const m = mainAcct(), s = onWeb() ? curSlot() : null, a = s || m, left = s ? slotLeft(s) : agyLeft("5h");
+  b.appendChild(avatar(a, left, 38));
+  const w = el("span", "who"); w.appendChild(el("b", "", a.name || a.email || "尚未登入"));
+  w.appendChild(el("small", "", (s ? `副帳 ${s.slot}` : "Antigravity") + (left == null ? "" : ` · 剩 ${left}%`))); b.appendChild(w);
+  const pile = el("span", "pile");
+  for (const x of (web && web.on ? web.slots : []).filter(x => !x.empty && x !== s)) pile.appendChild(avatar({...x, dim: !!x.limited_until || x.state !== "ok"}, null, 24, true));
+  if (s) pile.prepend(avatar(m, null, 24, true));
+  b.appendChild(pile); b.appendChild(el("span", "chev", "▴"));
+  if (!$("#acctPop").hidden) paintPop();
+}
+async function webDo(path, d, busy){
+  acctBusy = busy || "處理中…"; paintPop();
+  let r; try { r = await post("/api/web/" + path, d || {}); } catch (e){ r = {ok:false, message:"連不到 Lumina"}; }
+  acctBusy = ""; if (r.state) web = r.state;
+  if (r.ok === false) toast("⚠ " + (r.message || "沒有成功")); else if (r.note) toast("⚠ " + r.note);
+  paintAcct(); return r;
+}
+function paintPop(){
+  const p = $("#acctPop"), m = mainAcct(); p.innerHTML = "";
+  const btn = (t, fn, cls) => { const x = el("button", cls || "", t); x.onclick = e => { e.stopPropagation(); fn(); }; return x; };
+  const h = el("header"), g = el("div", "grow");
+  h.appendChild(avatar(m, agyLeft("5h"), 58));
+  g.appendChild(el("div", "em", "主帳，Antigravity")); g.appendChild(el("div", "nm", m.name || "尚未登入")); if (m.email) g.appendChild(el("div", "em", m.email));
+  if (m.email) g.appendChild(leftText(agyLeft("5h"), agyLeft("weekly")));
+  h.appendChild(g); h.appendChild(btn(m.email ? "換帳號" : "登入", () => $("#agySwitch").click())); p.appendChild(h);
+  if (web && !web.on) return;
+  const t = el("h5", "", "網頁版");
+  if (web && web.slots.some(s => !s.empty)) t.appendChild(btn("重新讀取", async () => { await webDo("scan", {}, "讀取帳號中…"); for (const s of web.slots.filter(x => !x.empty && x.state === "ok")) await webDo("refresh", {slot:s.slot}, `讀取副帳 ${s.slot} 的用量…`); loadModels(false, true); }));
+  p.appendChild(t);
+  for (const s of (web ? web.slots : [])){
+    const row = el("div", "slot"), x = el("div", "grow"), left = s.empty ? null : slotLeft(s), bad = !s.empty && (s.limited_until || s.state !== "ok");
+    row.appendChild(avatar({...s, dim:bad}, left, 42));
+    x.appendChild(el("div", "nm", s.empty ? `副帳 ${s.slot}` : s.name || s.email.split("@")[0]));
+    if (!s.empty && s.state !== "ok") x.appendChild(el("div", "em", s.state === "verify" ? "Google 要求驗證，請打開 Chrome 完成" : "已登出，請重新登入"));
+    else if (s.limited_until) x.appendChild(el("div", "em", `${localTime(s.limited_until * 1000)} 恢復`));
+    else if (!s.empty) x.appendChild(leftText(left, s.usage.week == null ? null : Math.max(0, Math.round(100 - s.usage.week))));
+    row.appendChild(x);
+    if (s.empty || s.state === "signed_out") row.appendChild(btn("登入", () => startLogin(s.slot)));
+    else {
+      if (s.current) row.appendChild(el("span", "now", "使用中")); else if (!bad) row.appendChild(btn("換這個", () => webDo("use", {slot:s.slot})));
+      const mo = btn("⋯", () => { acctMore = acctMore === s.slot ? 0 : s.slot; paintPop(); }, "more"); mo.setAttribute("aria-label", `副帳 ${s.slot} 的其他操作`); row.appendChild(mo);
+    }
+    p.appendChild(row);
+    if (acctMore === s.slot && !s.empty){
+      const r = el("div", "acts2"); r.appendChild(btn("更新用量", async () => { await webDo("refresh", {slot:s.slot}, "讀取用量中…"); loadModels(false, true); }));
+      r.appendChild(btn("打開 Chrome", () => webDo("open", {slot:s.slot})));
+      r.appendChild(btn("移出這一格", () => { acctMore = 0; webDo("remove", {slot:s.slot}); })); p.appendChild(r);
+      if (s.models.length){ const z = el("div", "em", "可用模型：" + s.models.join("、")); z.style.cssText = "padding:0 16px 10px 68px;white-space:normal"; p.appendChild(z); }
+    }
+  }
+  if (acctBusy) { const b = el("div", "setup", acctBusy); b.setAttribute("aria-live", "polite"); p.appendChild(b); }
+  else if (acctSetup){
+    const d = el("div", "setup");
+    if (web && web.online){
+      d.appendChild(el("div", "", "在 Chrome 登入後回來按："));
+      const r = el("div", "rowb"); r.style.marginTop = "8px"; r.appendChild(btn("登入好了", async () => { const x = await webDo("scan", {}, "讀取中，大約一分鐘…"); if (x.ok !== false){ acctSetup = false; if (!x.added.length) toast("沒有找到新的帳號，請確認已經登入"); loadModels(false, true); paintPop(); } }, "go"));
+      r.appendChild(btn("再打開登入頁", () => webDo("login", {slot:acctSetup}))); r.appendChild(btn("取消", () => { acctSetup = false; paintPop(); })); d.appendChild(r);
+    } else {
+      d.appendChild(el("div", "", "先裝擴充功能（只要一次）"));
+      const o = el("ol"); ["Chrome 網址列輸入 chrome://extensions", "打開右上角「開發人員模式」", "按「載入未封裝項目」，選這個資料夾："].forEach(x => o.appendChild(el("li", "", x))); d.appendChild(o);
+      d.appendChild(el("code", "", web ? web.ext_dir : ""));
+      const r = el("div", "rowb"); r.style.marginTop = "10px";
+      r.appendChild(btn("複製路徑", async () => { await navigator.clipboard.writeText(web.ext_dir); toast("已複製"); }));
+      r.appendChild(btn("打開 Chrome", () => webDo("login", {slot:acctSetup, setup:true}))); r.appendChild(btn("取消", () => { acctSetup = false; paintPop(); })); d.appendChild(r);
+    }
+    p.appendChild(d);
+  }
+}
+async function startLogin(slot){
+  acctSetup = slot;
+  await loadWeb();
+  await webDo("login", {slot, setup: !web.online}, "打開 Chrome…");
+}
+async function loadWeb(){
+  try { web = await (await fetch("/api/web/state")).json(); } catch { return; }
+  paintAcct();
+}
+async function loadWho(){ const r = await loadAgyWho(); if (r && typeof r.email === "string") agyWho = r.email; await loadWeb(); }
+$("#acctBtn").onclick = e => { e.stopPropagation(); const p = $("#acctPop"); p.hidden = !p.hidden; $("#acctBtn").setAttribute("aria-expanded", String(!p.hidden)); if (!p.hidden){ paintPop(); loadWeb(); } };
+document.addEventListener("click", e => { const p = $("#acctPop"); if (!p.hidden && !e.composedPath().includes(p)){ p.hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#acctPop").hidden){ $("#acctPop").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); $("#acctBtn").focus(); } });
+setInterval(() => { if (acctSetup && !acctBusy && !$("#acctPop").hidden){ const was = web && web.online; loadWeb().then(() => { if (!was && web && web.online) webDo("login", {slot:acctSetup}); }); } }, 3000);
+// 副帳用完：停下來讓使用者選，按了才換
+function showWebLimit(a, ev, st){
+  const d = el("div", "weblimit"); d.appendChild(el("div", "", ev.message));
+  const r = el("div", "rowb"), pick = async c => { r.querySelectorAll("button").forEach(b => b.disabled = true); const x = await post("/api/web/choice", {id:ev.id, nonce:ev.nonce, choice:c}); if (x.ok === false) toast(x.message); d.remove(); st.set("模型思考中"); loadWeb(); };
+  const add = (t, c, cls) => { const b = el("button", cls || "", t); b.onclick = () => pick(c); r.appendChild(b); };
+  if (ev.next) add(`換副帳 ${ev.next} 繼續`, "next", "go");
+  add("交給 Antigravity", "agy", ev.next ? "" : "go"); add("先停在這裡", "stop");
+  d.appendChild(r); a.el.insertBefore(d, a.meta); st.set("等你決定"); scrollDown();
 }
 async function loadAgyVer(){ try { $("#agyVer").textContent = "v" + ((await (await fetch("/api/agy_version")).json()).version || "?"); } catch {} }
 $("#agyUpdate").onclick = async () => {
@@ -2317,12 +2526,6 @@ $("#agyUpdate").onclick = async () => {
     if (r.after) $("#agyVer").textContent = "v" + r.after;
   } finally { b.disabled = false; b.textContent = "檢查更新"; }
 };
-async function loadAgyStat(){ loadAgyVer(); try { paintAgyStat(await (await fetch("/api/agy_storage")).json()); } catch {} }
-$("#agyClean").onclick = async () => {
-  if (!confirm("清理這個介面建立、但對話已經不在的 agy 暫存？\n（使用中的對話與你在終端機的 agy 對話都不會動到）")) return;
-  const r = await post("/api/agy_storage/clean", {}); paintAgyStat(r);
-  toast(`🧹 已清理 ${r.removed} 段 agy 暫存`);
-};
 function toast(msg){
   let t = $("#toast");
   if (!t){ t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
@@ -2337,11 +2540,6 @@ $("#outputBtn").onclick = () => openFolder("output");
 document.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => openFolder(b.dataset.folder));
 
 /* ---------- 設定面板（背景設計參考 Naiz Studio：圖片資料夾、六種填充方式、透明度／位置／縮放） ---------- */
-const BG_NOTES = {
-  cover:"保持比例放大到填滿，裁掉超出的部分", contain:"保持比例完整顯示，邊緣可能留白",
-  stretch:"拉滿整個視窗，比例會被扭曲", center:"維持原始大小，可調整擺放位置",
-  tile:"以原始大小重複並排", manual:"自由調整位置與縮放比例",
-};
 const BG_KEYS = ["bg_image", "bg_mode", "bg_alpha", "bg_blur", "bg_x", "bg_y", "bg_scale"];
 let savedPrefs = {}, prefs = {}, bgNatural = {w:0, h:0};
 // 背景圖的網址：內建背景依深淺色選版本，使用者的圖直接用
@@ -2401,7 +2599,7 @@ function applyPrefs(p){
   document.documentElement.style.setProperty("--fs", FONT[p.font_size] || FONT.normal);
   document.documentElement.style.setProperty("--chatw", WIDTH[p.chat_width] || WIDTH.normal);
   document.body.classList.toggle("notimes", p.show_times === false);
-  basePlaceholder = p.send_key === "ctrl_enter" ? "問點什麼…（Ctrl+Enter 送出，Enter 換行）" : "問點什麼…（Enter 送出，Shift+Enter 換行）";
+  basePlaceholder = p.send_key === "ctrl_enter" ? "問點什麼…（Ctrl+Enter 送出）" : "問點什麼…";
   if (!suggestion) $("#input").placeholder = basePlaceholder;
 }
 /* ---------- 元件下載：需要時在對話裡詢問（像 claude.ai 上網前先徵求同意） ---------- */
@@ -2424,11 +2622,202 @@ async function installComponent(id, onProgress){
   return result;
 }
 const fmtMB = n => (n / 1048576).toFixed(1) + " MB";
+/* ---------- 整理：建議清理的對話（自己勾）、回收區、殘留檔案 ---------- */
+async function trashConv(it){
+  const r = await post("/api/tidy/move", {ids:[it.id]});
+  if (!r.count){ toast("這段對話正在回答中，等它結束再刪。"); return; }
+  toast("已移到回收區，30 天內可以在「🧹 整理」復原");
+}
+async function openTidy(){ $("#tBody").innerHTML = `<p class="meta">整理中…</p>`; if (!$("#tdlg").open) $("#tdlg").showModal(); await paintTidy(); }
+async function paintTidy(){
+  const r = await (await fetch("/api/tidy")).json(), box = $("#tBody"), el = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild; };
+  const day = t => { const d = new Date((t || 0) * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  box.innerHTML = "";
+  box.append(el(`<h4>建議清理的對話</h4>`), el(``));
+  const checks = [], groups = {};
+  const kind = s => s.reason.replace(/[，,]?\s*(同樣的做了\s*)?\d+\s*(次|天沒動|天前就交回結果了)/, "");
+  for (const s of r.suggest) (groups[kind(s)] ||= []).push(s);
+  if (!r.suggest.length) box.append(el(`<p class="meta">沒有建議清理的對話</p>`));
+  for (const [reason, items] of Object.entries(groups)){
+    const g = el(`<label class="tgrp"><input type="checkbox"><span></span></label>`); g.querySelector("span").textContent = `${reason}（${items.length}）`;
+    const all = g.querySelector("input"), mine = []; box.append(g);
+    for (const s of items){
+      const row = el(`<div class="trow"><input type="checkbox"><button class="tt" title="打開來看"></button><span class="meta"></span><button class="k">保留</button></div>`);
+      const cb = row.querySelector("input"); cb.checked = s.sure; cb.setAttribute("aria-label", s.title); cb._id = s.id; mine.push(cb); checks.push(cb);
+      row.querySelector(".tt").textContent = s.title; row.querySelector(".tt").onclick = () => { $("#tdlg").close(); openConv(s.id); };
+      row.querySelector(".meta").textContent = `${s.where} · ${day(s.updated)} · ${s.turns} 問${s.size > 1048576 ? " · " + fmtMB(s.size) : ""}`;
+      row.querySelector(".k").onclick = async () => { await post("/api/tidy/keep", {ids:[s.id]}); checks.splice(checks.indexOf(cb), 1); row.remove(); sum(); };
+      cb.onchange = sum; box.append(row);
+    }
+    all.checked = mine.every(c => c.checked); all.onchange = () => { mine.forEach(c => c.checked = all.checked); sum(); };
+  }
+  const act = el(`<div class="tacts"><button class="primary" id="tMove"></button><span class="meta">30 天內可以復原</span></div>`); box.append(act);
+  function sum(){ const n = checks.filter(c => c.checked).length; const b = act.querySelector("#tMove"); b.textContent = `把勾選的 ${n} 段移到回收區`; b.disabled = !n; }
+  sum();
+  act.querySelector("#tMove").onclick = async () => {
+    const x = await post("/api/tidy/move", {ids:checks.filter(c => c.checked).map(c => c._id)});
+    toast(`已移走 ${x.count || 0} 段，30 天內可以復原`); if (convId && checks.some(c => c.checked && c._id === convId)) newConv();
+    loadHistory(); paintTidy();
+  };
+  if (r.trash.length){
+    box.append(el(`<h4>回收區（${r.trash.length}）</h4>`), el(`<p class="note">到期會永久刪除，包含附件。</p>`));
+    for (const t of r.trash){
+      const row = el(`<div class="trow"><span class="tt"></span><span class="meta">還有 ${t.left} 天</span><button class="k">復原</button><button class="k">永久刪除</button></div>`);
+      row.querySelector(".tt").textContent = t.title; const [back, del] = row.querySelectorAll("button");
+      back.onclick = async () => { await post("/api/tidy/restore", {ids:[t.id]}); toast("已復原"); loadHistory(); paintTidy(); };
+      del.onclick = async () => { if (!confirm(`永久刪除「${t.title}」？刪了就拿不回來。`)) return; await post("/api/tidy/purge", {ids:[t.id]}); paintTidy(); };
+      box.append(row);
+    }
+  }
+  const L = r.left, total = L.agy.size + L.images.size;
+  box.append(el(`<h4>殘留檔案</h4>`), el(`<p class="note">對話已經刪掉、agy 還留著的資料：${L.agy.count} 份，${fmtMB(L.agy.size)}。<br>30 天前的 PDF 頁面圖（需要時會重新產生）：${L.images.count} 張，${fmtMB(L.images.size)}。</p>`));
+  const c = el(`<div class="tacts"><button id="tClean">清掉 ${fmtMB(total)}</button><label><input type="checkbox" id="tAuto"> 每週自動清</label></div>`); box.append(c);
+  c.querySelector("#tClean").disabled = !total;
+  c.querySelector("#tClean").onclick = async e => {
+    if (!confirm(`永久刪除這 ${fmtMB(total)} 的殘留檔案？這些拿不回來，但不影響任何還在的對話。`)) return;
+    e.target.disabled = true; e.target.textContent = "清理中…"; const x = await post("/api/tidy/clean", {}); toast(`已清掉 ${fmtMB(x.size)}`); paintTidy();
+  };
+  const auto = c.querySelector("#tAuto"); auto.checked = r.auto; auto.onchange = () => post("/api/settings", {auto_tidy:auto.checked});
+}
+$("#verTidy").onclick = e => { e.preventDefault(); openTidy(); };
+$("#tidyOpen").onclick = () => { $("#sdlg").close(); openTidy(); };
+$("#tClose").onclick = () => $("#tdlg").close();
+
+/* ---------- 範本：選一個、填空格、把完整的交辦放進輸入框（送出前可以再改） ---------- */
+const RCP_NEW = `---
+說明: 一句話說明什麼時候用
+模型: 快速
+變數.主題: 必填，這裡寫給自己看的說明
+預設.範圍: 全部
+---
+請用繁體中文說明「{{主題}}」，範圍：{{範圍}}。`;
+function showSuggestRecipe(a, ev){
+  const c = document.createElement("div"); c.className = "plancard";
+  c.innerHTML = `<span class="pt">類似的要求寫過 ${ev.count} 次，存成範本？</span><button>存成範本</button><button class="no">不用</button>`;
+  const [yes, no] = c.querySelectorAll("button");
+  no.style.cssText = "background:none;color:var(--muted)"; no.onclick = () => c.remove();
+  yes.onclick = () => { c.remove(); rcpToggle(true); rcpEdit(null, `---\n說明: （一句話說明什麼時候用）\n---\n${ev.text}`); };
+  a.el.appendChild(c); if (nearBottom()) scrollDown();
+}
+/* Claude 派來的工作：有才顯示。進行中的每 4 秒更新，都結束了就 30 秒看一次 */
+const JOB_TEXT = {queued:"排隊中", running:"進行中", needs_input:"Lumina 有問題，等 {who} 回答", needs_approval:"等授權，請到 {who} 那邊回答",
+                  verifying:"驗收中", done:"完成", failed:"沒有完成", cancelled:"已取消", uncertain:"不確定，請檢查"};
+let jobsTimer = null;
+async function loadJobs(){
+  clearTimeout(jobsTimer);
+  let items = [];
+  try { items = (await (await fetch("/api/jobs")).json()).items || []; } catch {}
+  const live = items.filter(j => !["done", "failed", "cancelled", "uncertain"].includes(j.status));
+  const shown = [...live, ...items.filter(j => !live.includes(j) && Date.now() / 1000 - (j.finished || 0) < 86400)].slice(0, 12);
+  $("#jobsBox").hidden = !shown.length;
+  const asks = live.filter(j => j.status.startsWith("needs_")).length;
+  $("#jobsBtn").textContent = "🤝 派來的工作" + (asks ? ` · ${asks} 件等回答` : live.length ? ` · ${live.length} 件進行中` : "");
+  $("#jobsBtn").classList.toggle("live", !!live.length);
+  const box = $("#jobsList"); box.innerHTML = "";
+  for (const j of shown){
+    const r = document.createElement("div"); r.className = "jrow";
+    r.innerHTML = `<button class="jgo"><b></b><span></span></button>`;
+    const go = r.querySelector(".jgo"), on = live.includes(j), wait = j.status.startsWith("needs_");
+    go.querySelector("b").textContent = j.recipe ? `${j.recipe}${j.prompt ? "：" + j.prompt : ""}` : j.prompt;
+    const mins = Math.max(0, Math.round(((on ? Date.now() / 1000 : j.finished) - j.started) / 60));
+    go.querySelector("span").textContent = `${(JOB_TEXT[j.status] || j.status).replace("{who}", j.caller || "派工的 AI")} · ${j.caller ? j.caller + " · " : ""}${mins} 分${on && !wait && j.tool ? " · " + j.tool : ""}${j.ok === false ? " · 驗收沒過" : ""}`;
+    go.querySelector("span").classList.toggle("wait", wait);
+    go.title = j.asks || j.error || j.prompt; go.disabled = !j.conversation_id;
+    go.onclick = () => openConv(j.conversation_id);
+    if (on){
+      const s = document.createElement("button"); s.className = "jstop"; s.textContent = "取消"; s.title = "取消這件工作";
+      s.onclick = async () => { if (!confirm("取消這件工作？")) return; const x = await post("/api/jobs/cancel", {id:j.id}); if (!x.ok) toast(x.message); loadJobs(); };
+      r.appendChild(s);
+    }
+    box.appendChild(r);
+  }
+  if (!document.hidden) jobsTimer = setTimeout(loadJobs, live.length ? 4000 : 30000);
+}
+$("#jobsBtn").onclick = () => { const l = $("#jobsList"); l.hidden = !l.hidden; $("#jobsBtn").setAttribute("aria-expanded", String(!l.hidden)); if (!l.hidden) loadJobs(); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadJobs(); });
+let modelsAt = Date.now();          // 分頁放著一陣子再回來：模型清單可能已經變了（換過帳號、Lumina 重開過）
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - modelsAt > 5 * 60e3){ modelsAt = Date.now(); loadModels(false, true); } });
+loadJobs();
+const rcpProject = () => area === "code" ? "" : (project || "");
+let rcpView = 0;                          // 面板現在是第幾個畫面：清單晚一步載入時，不能蓋掉已經打開的編輯畫面
+function rcpHead(title, back){
+  rcpView++;
+  const p = $("#rcpPanel"); p.innerHTML = `<div class="mph"><b></b><span class="sp"></span><button class="x"></button></div>`;
+  p.querySelector("b").textContent = title;
+  const x = p.querySelector(".x"); x.textContent = back ? "← 返回" : "✕"; x.onclick = back || (() => rcpToggle(false));
+  return p;
+}
+function rcpToggle(show){ $("#rcpPanel").hidden = !show; $("#rcpBtn").classList.toggle("on", show); if (show) rcpList(); }
+async function rcpList(){
+  const view = ++rcpView;
+  const r = await (await fetch("/api/recipes?project=" + encodeURIComponent(rcpProject()))).json();
+  if (view !== rcpView) return;
+  const p = rcpHead("範本");
+  for (const it of r.items){
+    const row = document.createElement("div"); row.className = "rrow";
+    row.innerHTML = `<button class="pick"></button><span class="meta"></span><button class="x" title="看內容、修改">✎</button>`;
+    const pick = row.querySelector(".pick"), [, edit] = row.querySelectorAll("button");
+    pick.innerHTML = `<b></b> <span class="meta"></span>`;
+    pick.querySelector("b").textContent = it.name; pick.querySelector("span").textContent = it.error ? "⚠ " + it.error : it.desc;
+    if (it.error) pick.querySelector("span").className = "bad";
+    pick.title = it.error || it.desc;
+    pick.onclick = () => it.error ? rcpEdit(it) : rcpFill(it);
+    row.querySelector(":scope > .meta").textContent = it.source;
+    edit.onclick = () => rcpEdit(it);
+    p.appendChild(row);
+  }
+  const a = document.createElement("div"); a.className = "acts"; a.innerHTML = `<button>＋ 新增範本</button>`;
+  a.querySelector("button").onclick = () => rcpEdit(null); p.appendChild(a);
+}
+function rcpFill(it){
+  const p = rcpHead(it.name, rcpList), inputs = {};
+  const d = document.createElement("div"); d.className = "meta"; d.textContent = it.desc; p.appendChild(d);
+  for (const v of it.vars){
+    const l = document.createElement("label"); l.textContent = v.name + (v.required ? "（必填）" : "") + (v.hint ? "：" + v.hint : "");
+    const t = document.createElement("textarea"); t.rows = v.required ? 3 : 1; t.placeholder = v.default || "";
+    t.setAttribute("aria-label", v.name); inputs[v.name] = t; p.append(l, t);
+  }
+  const a = document.createElement("div"); a.className = "acts";
+  a.innerHTML = `<button class="go">放進輸入框</button><span class="meta">${it.depth === "深入" ? "這個範本建議用比較強的模型，會一起切換。" : ""}</span>`;
+  a.querySelector("button").onclick = async () => {
+    const vars = Object.fromEntries(Object.entries(inputs).map(([k, t]) => [k, t.value]).filter(([, v]) => v.trim()));
+    const r = await post("/api/recipes/render", {name:it.name, vars, text:$("#input").value.trim(), project:rcpProject()});
+    if (!r.ok){ toast(r.message); return; }
+    if (it.depth === "深入" && r.model && !currentModel().startsWith("local:") && setModel(r.model)) store.set("model", r.model);
+    $("#input").value = r.text; rcpToggle(false); autoGrow(); $("#ed").focus();
+  };
+  p.appendChild(a);
+}
+function rcpEdit(it, draft){
+  const p = rcpHead(it ? "修改：" + it.name : "新增範本", rcpList);
+  const pid = rcpProject(), own = it && it.source !== "內建";
+  const name = document.createElement("input"); name.placeholder = "名稱"; name.value = it ? it.name : ""; name.setAttribute("aria-label", "範本名稱");
+  if (it) name.disabled = true;
+  const src = document.createElement("textarea"); src.className = "src"; src.value = it ? it.text : draft || RCP_NEW; src.setAttribute("aria-label", "範本內容");
+  const a = document.createElement("div"); a.className = "acts";
+  a.innerHTML = `<button class="go">儲存</button>` + (own ? `<button class="del">${it.overrides ? "還原成原本的" : "刪除"}</button>` : "") + `<span class="meta"></span>`;
+  // 新範本：在專案裡就存進專案；改內建的會另存一份共用的，內建的原樣保留
+  const target = it ? (it.source === "專案" ? pid : "") : pid;
+  a.querySelector("span").textContent = target ? "只存在這個專案" : it && !own ? "另存一份，內建的保留" : "";
+  a.querySelector(".go").onclick = async () => {
+    const r = await post("/api/recipes/save", {name:name.value.trim(), text:src.value, project:target});
+    if (!r.ok){ a.querySelector("span").className = "bad"; a.querySelector("span").textContent = r.message; return; }
+    toast("✔ 已儲存範本"); rcpList();
+  };
+  const del = a.querySelector(".del");
+  if (del) del.onclick = async () => {
+    if (!confirm(it.overrides ? `把「${it.name}」還原成原本的版本？你改過的內容會不見。` : `刪除範本「${it.name}」？`)) return;
+    const r = await post("/api/recipes/delete", {name:it.name, project:target}); if (!r.ok) toast(r.message); rcpList();
+  };
+  p.append(name, document.createElement("br"), src, a);
+}
+$("#rcpBtn").onclick = () => rcpToggle($("#rcpPanel").hidden);
+
 /* ---------- MCP 工具（像 LM Studio：每個伺服器一個開關） ---------- */
 async function paintMcp(){
   const r = await (await fetch("/api/mcp")).json();
   const box = $("#mcpList"); box.innerHTML = "";
-  if (!r.servers.length) box.innerHTML = `<div class="meta">還沒有加入任何 MCP 工具（Lumina 內建的工具一直都開著）。</div>`;
+  if (!r.servers.length) box.innerHTML = `<div class="meta">還沒有 MCP 工具</div>`;
   $("#mcpBtn").textContent = "🔌 工具" + (r.servers.some(m => m.enabled) ? ` · ${r.servers.filter(m => m.enabled).length}` : "");
   for (const m of r.servers){
     const row = document.createElement("div"); row.className = "msrv";
@@ -2539,7 +2928,7 @@ function showComponentCard(a, ev){
 // 工具步驟：模型看圖片（截圖、連拍總覽、生圖）時附上縮圖，點一下放大（像 Claude Code 的過程顯示）
 function toolRow(a, s){
   const r = actRow(a, "tool", stepLabel(s));
-  const p = (s.params || {}).AbsolutePath || "";
+  const p = (s.params || {}).Path || (s.params || {}).AbsolutePath || "";
   if (/\.(png|jpe?g|webp|gif)$/i.test(p)){
     const i = document.createElement("img");
     i.className = "thumb actthumb"; i.loading = "lazy"; i.src = fileUrl(p); i.alt = baseName(p);
@@ -2548,6 +2937,7 @@ function toolRow(a, s){
   }
   return r;
 }
+function unknownLine(t){ return `Lumina 不認得「${t.tool}」這個工具（可能是 agy 更新後新增或改名），請留意它做了什麼`; }
 function stopLine(t){ const l = t.left || []; return `完成檢查：還有 ${l.length} 項沒做完（${l.slice(0, 3).join("、")}），繼續處理`; }
 function actRow(a, kind, content, html){
   const act = a.el.querySelector(".act"), list = act.querySelector(".actlist");
@@ -2619,7 +3009,7 @@ function openPermDock(){
     ${ev.warnings.length ? `<ul class="pwarn">${ev.warnings.map(w => `<li>⚠ ${escapeHtml(w)}</li>`).join("")}</ul>` : ""}
     ${ev.script ? `<details><summary>要執行的腳本內容</summary><pre class="pcode pscript"></pre></details>` : ""}
     <div class="popts">${opts.map(([c, t], i) => `<button data-c="${c}"${c === "once" ? ' class="primary"' : ""}><kbd>${i + 1}</kbd> ${escapeHtml(t)}</button>`).join("")}</div>
-    <input class="preason" placeholder="拒絕時可以告訴模型原因（例如「不要用指令，直接讀 PDF」），按 Enter 送出拒絕">`;
+    <input class="preason" placeholder="拒絕的原因（可以不填）">`;
   dock.querySelector(".pcmd").textContent = ev.command;
   dock.querySelector(".pcwd").textContent = ev.cwd;
   if (ev.summary) dock.querySelector(".psum").textContent = ev.summary;
@@ -2683,7 +3073,7 @@ function showCheckpoint(a, cp){
   a.el.insertBefore(box, a.meta);
 }
 /* ---------- 預測回覆：回答完在空白輸入框顯示建議的下一句，按 Tab 採用 ---------- */
-let basePlaceholder = "問點什麼…（Enter 送出，Shift+Enter 換行）", suggestion = "", suggestToken = 0;
+let basePlaceholder = "問點什麼…", suggestion = "", suggestToken = 0;
 function setSuggestion(t){
   suggestion = t || "";
   $("#input").placeholder = suggestion ? `${suggestion}　　⇥ Tab 採用` : basePlaceholder;
@@ -2728,8 +3118,6 @@ function fillDefaultModel(){
 function paintPrefs(){
   paintControls();
   document.querySelectorAll("#bgMode button").forEach(b => b.classList.toggle("on", b.dataset.v === (prefs.bg_mode || "cover")));
-  $("#bgModeNote").textContent = BG_NOTES[prefs.bg_mode || "cover"];
-  $("#bgModeNote").style.color = prefs.bg_mode === "stretch" ? "#FF7A45" : "";
   const sliders = {bgAlpha:["bg_alpha", 35, v => v], bgBlur:["bg_blur", 0, v => v + "px"], bgX:["bg_x", 50, v => v],
                    bgY:["bg_y", 50, v => v], bgScale:["bg_scale", 100, v => v + "%"]};
   for (const [id, [key, def, fmt]] of Object.entries(sliders)){
@@ -2789,7 +3177,7 @@ async function paintPerms(){
 }
 async function openPrefs(section){
   await loadPrefs(); fillDefaultModel(); paintPrefs(); await paintBgList();
-  checkUpdate(false); loadAgyStat(); paintComponents(); paintPerms();
+  checkUpdate(false); loadAgyVer(); loadAgyWho(); paintComponents(); paintPerms(); loadWeb().then(paintWebMine);
   $("#sdlg").showModal();
   if (section) [...document.querySelectorAll("#sbody section")].find(s => s.dataset.title === section)?.scrollIntoView();
 }
@@ -2827,6 +3215,22 @@ $("#sRevert").onclick = () => { prefs = {...savedPrefs}; applyPrefs(prefs); pain
 $("#sSave").onclick = async () => {
   savedPrefs = await post("/api/settings", prefs); prefs = {...savedPrefs};
   applyPrefs(prefs); paintPrefs(); $("#sStatus").textContent = "✔ 已儲存"; checkQuota(true);
+  const was = web && web.on; await loadWeb(); paintWebMine(); if (web && web.on !== was) loadModels(false, true);
+};
+// 網頁上由 Lumina 開的對話還有幾段；現在就刪：一次幾段，做完再接著，關掉設定頁也會停
+function paintWebMine(){
+  const c = (web && web.chats) || {mine:0, stuck:0};
+  $("#webMine").hidden = !web || !web.on || !c.mine;
+  $("#webMineText").textContent = `網頁上還有 ${c.mine} 段` + (c.stuck ? `，其中 ${c.stuck} 段刪不掉，請自己到 Gemini 刪` : "");
+}
+$("#webForget").onclick = async e => {
+  if (!confirm("把 Lumina 在 Gemini 網頁上開的對話刪掉？刪了就拿不回來，Lumina 裡的紀錄會留著。十分鐘內用過的會先留下。")) return;
+  const b = e.target; b.disabled = true; let n = 0, r;
+  do {
+    b.textContent = n ? `已刪 ${n} 段…` : "刪除中…";
+    r = await post("/api/web/forget", {limit:3, retry:!r}); web = r.state || web; n += r.deleted || 0; paintWebMine();
+  } while (r.ok && r.left && r.deleted + r.kept && $("#sdlg").open);
+  b.disabled = false; b.textContent = "現在就刪"; toast(r.ok === false || r.error ? `⚠ 刪了 ${n} 段，後面沒有成功：${r.message || r.error}` : `已刪掉 ${n} 段`);
 };
 const closePrefs = () => {
   const dirty = Object.keys(prefs).some(k => (prefs[k] ?? "") !== (savedPrefs[k] ?? ""));
@@ -2914,6 +3318,7 @@ function checkQuota(reset){
 
 loadPrefs().then(() => { if (savedPrefs.update_check !== false) checkUpdate(false); else checkVersionOnly(); });
 loadModels(false, true).then(() => { refreshUsage(); loadModels(true); });
+paintAcct(); loadWeb(); loadWho();
 loadProjects().then(() => { if (!convId && $("#empty")) { $("#list").innerHTML = emptyState(); fillHome(); } });
 setArea(area, true); checkShortcut(); $("#input").focus();
 </script>
