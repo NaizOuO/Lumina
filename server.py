@@ -1510,11 +1510,11 @@ def web_run(path, d):
         try:
             r = WEB.send(int(d["slot"]), str(d.get("text") or ""), d.get("files") or [], str(d.get("url") or ""), name, on_log=progress,
                          key=run["run_id"] if run else None)
-            return {k: r.get(k) for k in ("markdown", "codes", "url", "model_changed")}
+            return {k: r.get(k) for k in ("markdown", "codes", "url", "model_changed", "warning")}
         except webgem.WebError as e:
             if e.kind == "consent":          # Google 要本人同意：把 Chrome 打開到那個帳號，按完再重新回答
                 WEB.open_chrome(WEB.url(WEB.slot(int(d["slot"]))))
-                return {"kind": "consent", "error": f"Google 要你本人同意「{e}」。在打開的 Chrome 附加任一個檔案，按「同意」，再回來按「↻ 重新回答」。"}
+                return {"kind": "consent", "error": f"Google 要你本人同意「{e}」。在打開的 Chrome 附加一個同類的檔案（圖片、影片要分別同意），按「同意」，再回來按「↻ 重新回答」。"}
             return {"kind": e.kind, "error": str(e)}
         except (OSError, KeyError, ValueError) as e:
             return {"kind": "before", "error": f"{type(e).__name__}: {e}"}
@@ -2863,7 +2863,7 @@ def retitle_legacy(limit=30):
         except Exception:
             continue
         msgs = h.get("messages") or []
-        answer = next((m.get("text") for m in msgs if m["role"] == "assistant" and m.get("text") != FAILED_REPLY), None)
+        answer = next((m.get("text") for m in msgs if m["role"] == "assistant" and not str(m.get("text") or "").startswith(FAILED_REPLY)), None)
         if h.get("auto_titled") or not msgs or not answer or user_named(h):
             continue
         auto_title(h["id"], msgs[0].get("text") or "", answer)
@@ -4063,9 +4063,10 @@ class Handler(BaseHTTPRequestHandler):
             n = recipes.note_ask(text, new_cid, past_asks)       # 同樣的要求寫到第三次：提議存起來（使用者按了才存）
             if n:
                 emit({"event": "suggest_recipe", "count": n, "text": text})
+        failed = FAILED_REPLY + (f"\n\n{web_error[:400]}" if web_error else "")      # 網頁版失敗的原因留在對話裡，事後才查得到
         if new_cid and (reply or steps or old):
             user_msg = {"role": "user", "text": text, "files": files, "t": started}
-            reply_msg = {"role": "assistant", "text": reply or FAILED_REPLY, "steps": steps, "t": time.time(),
+            reply_msg = {"role": "assistant", "text": reply or failed, "steps": steps, "t": time.time(),
                          "meta": {"model": model, "secs": round(time.time() - started, 1), "tokens": turn_tok}}
             if images:
                 reply_msg["images"] = [str(p) for p in images]
@@ -4105,7 +4106,7 @@ class Handler(BaseHTTPRequestHandler):
             with HIST_LOCK:
                 h = load_hist(new_cid)
                 if h and h["messages"] and h["messages"][-1].get("pending"):
-                    h["messages"][-1] = {"role": "assistant", "text": FAILED_REPLY, "t": time.time()}
+                    h["messages"][-1] = {"role": "assistant", "text": failed, "t": time.time()}
                     write_hist(h)
         error = "\n".join(raw_other[-20:]) if returncode not in (0, None) else None
         error = web_error or error

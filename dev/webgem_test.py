@@ -408,6 +408,69 @@ C.script = ["看到了"]
 chat("看圖", files=[str(f)])
 check("附件直接附上", [x["name"] for x in C.got[-1]["files"]], ["圖.png"])
 
+
+def many(n, ext, body):
+    fs = []
+    for i in range(1, n + 1):
+        p = server.UPLOADS / f"第{i:02d}個{ext}"
+        p.write_bytes(body(i))
+        fs.append(str(p))
+    return fs
+
+
+def sent(n):
+    return [[x["name"] for x in j["files"]] for j in C.got[n:]]
+
+
+pics = many(31, ".png", lambda i: b"\x89PNG\0" + bytes([i]))
+short = lambda fs: [Path(x).name for x in fs]
+n, C.script = len(C.got), ["十張"]
+chat("看圖", files=pics[:10])
+check("剛好 10 個：一則", sent(n), [short(pics[:10])])
+n, C.script = len(C.got), ["收到", "收到", "全看完了"]
+ev = chat("看很多圖", files=pics[:23])
+check("23 張圖：分三則，一張都沒少、順序不變", sent(n), [short(pics[:10]), short(pics[10:20]), short(pics[20:23])])
+check("要求只在最後一則，前面的只要回收到", ["看很多圖" in j["text"] for j in C.got[n:]] + ["收到" in j["text"] for j in C.got[n:n + 2]], [False, False, True, True, True])
+check("後面幾則接在同一段網頁對話", [j["url"].split("/app")[1] for j in C.got[n + 1:]], [f"/c{n + 1:07x}", f"/c{n + 2:07x}"])
+check("每一則都有代碼（之後才刪得掉）", all(re.search("這一則的代碼：[0-9a-f]{6}", j["text"]) for j in C.got[n:]))
+check("有告訴使用者分成幾則，用量照實算", (reply(ev), any("分成 3 則" in e.get("text", "") for e in ev if e.get("event") == "file_note"),
+      next(e["result"]["usage"] for e in ev if e.get("event") == "result")), ("全看完了", True, {"web_messages": 3}))
+n = len(C.got)
+check("超過 30 個：不送、說清楚", ("附件有 31 個" in error(chat("太多圖", files=pics)), len(C.got) - n), (True, 0))
+n, C.script = len(C.got), ["收到", {"ok": False, "stage": "before", "error": "放不進去"}]
+ev = chat("中途失敗", files=pics[:12])
+check("分批送到一半失敗：不算成功", ("放不進去" in error(ev), len(C.got) - n), (True, 2))
+n, C.script = len(C.got), ["收到", "補上了"]
+check("說「繼續」會把附件全部再給一次", (reply(chat("繼續", conversation_id=ev[-1]["conversation_id"])), sent(n)), ("補上了", [short(pics[:10]), short(pics[10:12])]))
+check("失敗的原因留在對話裡", any("放不進去" in str(m.get("text")) for m in server.load_hist(ev[-1]["conversation_id"])["messages"]))
+big = server.UPLOADS / "大.mp4"
+with open(big, "wb") as fh:
+    fh.truncate(60 * 1024 * 1024)
+n, C.script = len(C.got), ["看了"]
+chat("看影片", files=[str(big)])
+check("60 MB 的影片附得上", (sent(n), C.got[-1]["files"][0]["size"]), ([["大.mp4"]], 60 * 1024 * 1024))
+n = len(C.got)
+check("加起來太大：不送、說清楚", ("超過 250 MB" in error(chat("好多影片", files=[str(big)] * 5)), len(C.got) - n), (True, 0))
+notes = many(14, ".md", lambda i: f"筆記{i}的內容".encode())
+n, C.script = len(C.got), ["讀完"]
+chat("整理筆記", files=notes + pics[:3])
+got = files_of(C.got[-1])
+check("文字檔太多：合併成一個，一則送完", (len(C.got) - n, list(got)), (1, ["合併1.md", *short(pics[:3])]))
+check("合併後每一個都在，也有說是哪些檔", all(f"檔案：第{i:02d}個.md =====\n筆記{i}的內容" in got["合併1.md"] for i in range(1, 15)) and "第14個.md" in C.got[-1]["text"])
+long_txt = "".join(f"第 {i} 行，逐字稿的內容在這裡。\n" for i in range(12000))
+(server.UPLOADS / "逐字稿.md").write_text(long_txt, encoding="utf-8", newline="")
+n, C.script = len(C.got), ["讀完"]
+chat("整理逐字稿", files=[str(server.UPLOADS / "逐字稿.md")])
+got = files_of(C.got[-1])
+check("長的文字檔照順序切段，內容一字不差", ("".join(got.values()) == long_txt, len(got), max(len(v.encode()) for v in got.values()) <= web_backend.PART), (True, 3, True))
+check("切段有告訴模型", "逐字稿（1-3）.md" in C.got[-1]["text"] and "照順序切成 3 個檔" in C.got[-1]["text"])
+check("整份只有一行也切得開", "".join(web_backend.slices("字" * 200_000)), "字" * 200_000)
+check("時間的方括號換回來，程式碼不動", web_backend.brackets("甲〔12:34〕乙〔1:02:03–1:05:00〕〔註〕\n```\n〔12:34〕\n```\n〔00:36、01:10〕"),
+      "甲[12:34]乙[1:02:03–1:05:00]〔註〕\n```\n〔12:34〕\n```\n[00:36、01:10]")
+C.script = [lambda j: {"ok": True, "markdown": "好", "codes": [], "url": j["url"] + "/c9999999", "model": "目前是 Neon", "warning": "內容可能過大，無法取得最佳結果"}]
+check("網頁說檔案太大：提醒使用者", any("可能過大" in e.get("text", "") for e in chat("大檔") if e.get("event") == "file_note"))
+check("失敗的原因記在紀錄檔", "放不進去" in (T / "web/ext.log").read_text(encoding="utf-8"))
+
 # ---------------------------------------------------------------- 模型被換掉、不確定有沒有送到
 C.script, C.model = ["輕答案"], "目前是 Flash-Lite"
 ev = chat("問")

@@ -207,9 +207,25 @@ function checkConsent() {
   if (t) throw stop("consent", t);
 }
 
+// 網頁跳出來的提示（檔案太長、格式不支援…）：附件放不進去時才知道原因
+const notice = () => flat($$("simple-snack-bar, mat-snack-bar-container, [role='alert']").map(textOf).filter(Boolean).join(" / ")).slice(0, 160);
+const TOO_BIG = /內容可能過大[^\n]{0,30}|too large for the best results|最適な結果を得られない[^\n]{0,20}/i;
+
+// 附件的內容向背景程式一段一段拿
+async function content(id, i) {
+  const parts = [];
+  for (let from = 0, r; !r || !r.end; from += r.b64.length) {
+    r = await chrome.runtime.sendMessage({ kind: "lumina-file", id, i, from }).catch(() => null);
+    if (!r || typeof r.b64 !== "string") throw new Error("拿不到附件的內容");
+    parts.push(r.b64);
+  }
+  return parts.join("");
+}
+
 async function attach(files, id) {
   const chips = () => $$(SEL.preview).length;
-  for (const f of files) {
+  for (let i = 0; i < files.length; i++) {
+    const f = { ...files[i], b64: await content(id, i) };
     log(id, "附加 " + f.name);
     const before = chips();
     let ok = false;
@@ -219,11 +235,11 @@ async function attach(files, id) {
       checkConsent();
       if (ok) break;
     }
-    if (!ok) throw new Error("附件放不進去：" + f.name);
+    if (!ok) throw new Error("附件放不進去：" + f.name + (notice() ? "（網頁說：" + notice() + "）" : ""));
     await sleep(300 + Math.random() * 500);
   }
   log(id, "等附件上傳");
-  await waitFor(() => { checkConsent(); return !$$(SEL.uploading).length; }, 120000, "附件上傳完成");
+  await waitFor(() => { checkConsent(); return !$$(SEL.uploading).length; }, 120000 + files.reduce((n, f) => n + (f.size || 0), 0) / 500, "附件上傳完成");
 }
 
 // ---------- 刪掉 Lumina 開的對話 ----------
@@ -269,7 +285,7 @@ async function pressStop() {
   }
 }
 
-const LIMIT = /已達(?:用量)?(?:上限|限制)[^\n]{0,40}|上限に達し[^\n]{0,60}|(?:reached|hit) your[^\n]{0,20}limit[^\n]{0,60}/i;
+const LIMIT = /已達(?:到)?[^\n]{0,20}(?:上限|限制)[^\n]{0,40}|上限に達し[^\n]{0,60}|(?:reached|hit) your[^\n]{0,20}limit[^\n]{0,60}/i;
 function checkLimit() {
   const zone = $("input-container, input-area-v2") || document.body;
   const near = textOf(zone.parentElement || zone).match(LIMIT);
@@ -299,13 +315,28 @@ async function send(job, st) {
     editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: job.text }));
   }
   for (const t of ["keydown", "keyup"]) editor.dispatchEvent(new KeyboardEvent(t, { key: " ", code: "Space", bubbles: true }));
+  const big = (textOf(($("input-container, input-area-v2") || document.body).parentElement) + " " + notice()).match(TOO_BIG);
   const btn = await waitFor(() => { checkConsent(); const b = $(SEL.send); return b && !b.disabled && b.getAttribute("aria-disabled") !== "true" ? b : null; }, 15000, "傳送鍵可以按");
   const old = $$(SEL.response), nQ = $$(SEL.query).length, lastOld = old[old.length - 1] || null, href = location.href;
+  const filled = editor.textContent.length, chips = $$(SEL.preview).length;
   st.stage = "after";
   btn.click();
   // Gemini 只留最近十則在畫面上，不能只數則數：看最後一則是不是換了
   const newest = () => { const r = $$(SEL.response); const x = r[r.length - 1]; return x && x !== lastOld ? x : null; };
-  await waitFor(() => $$(SEL.query).length > nQ || newest() || $(SEL.stop) || location.href !== href, 30000, "訊息送出").catch((e) => { checkConsent(); throw e; });
+  const went = () => $$(SEL.query).length > nQ || newest() || $(SEL.stop) || location.href !== href;
+  // 真的送出時，輸入框和附件會馬上清空。頁面看得到、而且文字和附件都還原封不動，就是網頁沒理會這一下：可以再按，也能確定沒送出。
+  // 隱藏的頁面會停止更新，看起來沒變也不算數。
+  const still = () => !document.hidden && !went() && !consent() && $(SEL.editor) === editor && editor.textContent.length === filled && filled > 0 && $$(SEL.preview).length === chips;
+  for (let n = 1; ; n++) {
+    const ok = await waitFor(went, 10000, "訊息送出").then(() => true, (e) => { if (e.gate) throw e; return false; });
+    if (ok) break;
+    checkConsent();
+    if (!still()) { await waitFor(went, 20000, "訊息送出"); break; }
+    if (n === 3) { st.stage = "before"; throw new Error("按了傳送，網頁沒有反應" + (notice() ? "（網頁說：" + notice() + "）" : "")); }
+    log(job.id, "傳送沒反應，再按一次" + diag());
+    const b = $(SEL.send);
+    if (b) b.click();
+  }
   log(job.id, "sent");
   let last = "", since = Date.now(), nextLog = 0, told = false;      // told：已經把這段對話的編號告訴 Lumina（之後才刪得掉）
   const end = Date.now() + (job.timeout || 1200) * 1000;
@@ -320,7 +351,7 @@ async function send(job, st) {
     if (!txt && !working) { checkLimit(); checkConsent(); }
     if (txt && Date.now() - since >= (document.hidden ? 12000 : 5000)) {
       const body = $("message-content, .markdown", el) || el;
-      return { markdown: md(body).trim(), codes: $$("code", el).map((c) => c.textContent || ""), url: location.href, model: current() };
+      return { markdown: md(body).trim(), codes: $$("code", el).map((c) => c.textContent || ""), url: location.href, model: current(), warning: big ? flat(big[0]) : "" };
     }
   }
   throw new Error("等 Gemini 回覆超過時間");

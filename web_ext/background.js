@@ -2,7 +2,7 @@
 // 改自使用者自己的 stock腳本\gemini_bridge：同一個最小化視窗、同一個分頁，不搶焦點。
 // lane：用哪個視窗。平常只有 main；多帳號同時進行時每個副帳一個，因為同一個視窗裡沒在前面的分頁會停止更新。
 importScripts("config.js");               // Lumina 啟動時寫入：LUMINA = {server, token}
-const BUILD = "0.1.13";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
+const BUILD = "0.1.18";                   // 跟 manifest 一起改；和 Lumina 資料夾裡的版本不同時，Lumina 會請它重新載入
 const HOME = "https://gemini.google.com";
 let polling = false;
 
@@ -29,8 +29,15 @@ async function report(id, result) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.kind === "lumina-result") report(msg.id, msg.result);
+const CHUNK = 32 * 1024 * 1024;
+const held = new Map();                    // 工作編號 → 附件內容：分頁要附加哪一個時才給
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+  if (msg && msg.kind === "lumina-file") {          // Chrome 一則內部訊息最多 64 MB，大檔分段給
+    const s = (held.get(msg.id) || [])[msg.i];
+    reply(typeof s === "string" ? { b64: s.slice(msg.from, msg.from + CHUNK), end: msg.from + CHUNK >= s.length } : {});
+    return;
+  }
+  if (msg && msg.kind === "lumina-result") { held.delete(msg.id); report(msg.id, msg.result); }
   if (msg && msg.kind === "lumina-log") call("log", { id: msg.id, text: msg.text }).catch(() => {});
 });
 
@@ -173,7 +180,10 @@ async function ask(tabId, msg) {
 }
 
 async function deliver(tabId, job) {
+  if (job.files) {
+    held.set(job.id, job.files.map((f) => f.b64));
+    job = { ...job, files: job.files.map(({ b64, ...f }) => f) };
+  }
   const r = await ask(tabId, { kind: "lumina-job", job });
-  if (!r) throw new Error("Gemini 分頁沒有回應");
-  if (!r.accepted) throw new Error("Gemini 分頁還在忙");
+  if (!r || !r.accepted) { held.delete(job.id); throw new Error(r ? "Gemini 分頁還在忙" : "Gemini 分頁沒有回應"); }
 }

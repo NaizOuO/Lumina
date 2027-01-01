@@ -12,7 +12,7 @@
 | 來源 | 能做什麼 | 需要 |
 |---|---|---|
 | **Antigravity**（建議） | 讀寫檔案、執行程式、看影片、聽錄音、生圖 | Google 帳號 |
-| **Gemini 網頁版** | 聊天、讀檔、改文字檔。不能執行程式，單檔最多 20 MB | Google 帳號、Chrome |
+| **Gemini 網頁版** | 聊天、讀檔、改文字檔。不能執行程式，單檔最多 100 MB | Google 帳號、Chrome |
 | **本地模型** | 聊天和簡單的工作，不用網路 | [Ollama](https://ollama.com) 或 [LM Studio](https://lmstudio.ai) |
 
 不用先裝 Python。電腦上沒有的話，Lumina 會問你要不要下載一份，只放在它自己的資料夾。

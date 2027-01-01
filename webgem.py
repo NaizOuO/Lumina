@@ -28,7 +28,8 @@ HOME = "https://gemini.google.com"
 POLL = 25                        # 擴充功能一次長輪詢最多等幾秒
 ALIVE = 45                       # 這麼久沒來輪詢就當作 Chrome 沒開
 GAP = (3, 8)                     # 兩則訊息之間隨機等幾秒
-MAX_FILE = 20 * 1024 * 1024
+MAX_FILE = 100 * 1024 * 1024        # Google 的上限：一般檔案 100 MB
+MAX_TOTAL = 250 * 1024 * 1024       # 一則全部加起來（內容要整包交給擴充功能）
 MAX_FILES = 10
 KEEP_DAYS = 3                    # 網頁上的對話最後一次使用後留幾天（Lumina 這邊的紀錄不受影響）
 FORGET_ONCE = 5                  # 一次最多刪幾段
@@ -253,8 +254,14 @@ class Hub:
             w = self.waiting.get(str(d.get("id")))
             self.seen = time.time()
             if w and w["result"] is None:
-                w["result"] = d.get("result") if isinstance(d.get("result"), dict) else {"ok": False, "stage": "after", "error": "回報格式不對"}
+                r = w["result"] = d.get("result") if isinstance(d.get("result"), dict) else {"ok": False, "stage": "after", "error": "回報格式不對"}
+                if not r.get("ok"):            # 失敗的原因和當時的頁面狀態（不含對話內容）：沒記下來，事後就查不到
+                    self._line(d.get("id"), f"失敗（{r.get('gate') or r.get('stage')}）：{str(r.get('error'))[:600]}")
                 w["event"].set()
+
+    def _line(self, jid, text):
+        with open(self.dir / "ext.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%m-%d %H:%M:%S} {jid} " + text.replace("\n", " ") + "\n")
 
     def log(self, d):
         w = self.waiting.get(str(d.get("id")))
@@ -264,8 +271,7 @@ class Hub:
         elif w:
             self.seen = w["beat"] = time.time()
             if not str(d.get("text") or "").startswith("chars "):      # 停在哪一步：出問題時才查得到
-                with open(self.dir / "ext.log", "a", encoding="utf-8") as f:
-                    f.write(f"{datetime.now():%m-%d %H:%M:%S} {d.get('id')} {str(d.get('text'))[:120]}\n")
+                self._line(d.get("id"), str(d.get("text"))[:400])
             if w["on_log"]:
                 w["on_log"](str(d.get("text") or "")[:200])
 
@@ -611,13 +617,16 @@ class Hub:
             raise WebError(s["state"], "這個副帳需要你處理：" + ("重新登入。" if s["state"] == "signed_out" else "Google 要求驗證，請打開 Chrome 完成。"))
         if (s.get("limited_until") or 0) > time.time():
             raise WebError("limit", s.get("limit_text") or "這個副帳的用量用完了")
-        payload = []
+        payload, total = [], 0
         for f in files or []:
             p = Path(f["path"] if isinstance(f, dict) else f)
+            total += p.stat().st_size
+            if total > MAX_TOTAL:
+                raise WebError("before", f"附件加起來超過 {MAX_TOTAL // 1048576} MB，沒有送出。請分成幾次問。")
             if p.stat().st_size > MAX_FILE:
                 raise WebError("before", f"{p.name} 超過 {MAX_FILE // 1048576} MB，沒辦法附到網頁版。")
             payload.append({"name": (f.get("name") if isinstance(f, dict) else None) or p.name,
-                            "mime": mimetypes.guess_type(p.name)[0] or "text/plain", "b64": base64.b64encode(p.read_bytes()).decode()})
+                            "mime": mimetypes.guess_type(p.name)[0] or "text/plain", "size": p.stat().st_size, "b64": base64.b64encode(p.read_bytes()).decode()})
         if len(payload) > MAX_FILES:
             raise WebError("before", f"一則最多 {MAX_FILES} 個附件。")
         base, lv = split_model(model)
